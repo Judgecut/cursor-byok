@@ -26,7 +26,9 @@ encoding_rs = "0.8"
 eventsource-stream = "0.2"
 futures-util = "0.3"
 hex = "0.4"
-hudsucker = { version = "0.25", features = ["http2"] }
+http-body = "1"
+http-body-util = "0.1"
+hudsucker = { version = "=0.25.0", path = "../third_party/hudsucker", features = ["http2"] }
 image = { version = "0.25", default-features = false, features = ["gif", "ico", "jpeg", "png", "webp"] }
 include_dir = "0.7"
 json5 = "0.4"

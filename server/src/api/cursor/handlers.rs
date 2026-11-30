@@ -26,6 +26,7 @@ use crate::{
         },
         transport::{TransportParent, TransportRegistry},
     },
+    cursor_request_log::associate_model,
     Result,
 };
 
@@ -202,6 +203,7 @@ async fn run_sse_handler(
 ) -> Result<Response<Body>> {
     let (parts, body) = buffered(request).await?;
     let request: agent::BidiRequestId = connect::decode_unary(&body)?;
+    associate_model(&parts.extensions, &request.request_id, "cursor_request");
     let route = registry.wait_route(&request.request_id).await;
     let trace = registry.trace(&request.request_id);
     trace.resume();
@@ -240,6 +242,7 @@ async fn run_inference_sse_handler(
     let (parts, body) = buffered(request).await?;
     let request: agent::BidiRequestId = connect::decode_unary(&body)?;
     let request_id = request.request_id;
+    associate_model(&parts.extensions, &request_id, "cursor_request");
     match inference_service.wait_route(&request_id).await {
         InferenceRoute::Upstream => {
             proxy::forward(
@@ -294,6 +297,7 @@ async fn bidi_handler(
     let (parts, body) = buffered(request).await?;
     let request: ai::BidiAppendRequest = connect::decode_unary(&body)?;
     let (request_id, payload) = bidi::extract_payload(&request)?;
+    associate_model(&parts.extensions, request_id, "cursor_request");
     if let Some(route) = inference_service.route(request_id) {
         let message = decode_append(&payload)?;
         return dispatch_inference(

@@ -5,6 +5,8 @@ mod process;
 mod proxy;
 mod settings;
 
+pub use self::process::{restart_cursor, CursorRestartError};
+
 use std::{net::SocketAddr, sync::Arc};
 
 use parking_lot::RwLock;
@@ -12,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
 use crate::{
+    cursor_request_log::CursorRequestLogs,
     store::{Store, TabMode, TabSettings},
     Error, Result,
 };
@@ -20,6 +23,10 @@ use self::{ca::CaManager, proxy::ProxyRuntime};
 
 pub(crate) fn proxy_host_allowed(host: &str) -> bool {
     proxy::is_cursor_host(host)
+}
+
+pub(crate) fn known_cursor_request_path(path: &str) -> bool {
+    proxy::known_cursor_request_path(path)
 }
 
 pub(crate) fn request_uses_local_cursor_token(headers: &axum::http::HeaderMap) -> bool {
@@ -75,6 +82,7 @@ pub struct CursorHarness {
 
 struct Inner {
     store: Store,
+    request_logs: CursorRequestLogs,
     ca: CaManager,
     ca_initialization: Mutex<()>,
     backend_addr: RwLock<Option<SocketAddr>>,
@@ -84,20 +92,32 @@ struct Inner {
 
 impl CursorHarness {
     pub fn new(store: Store) -> Result<Self> {
+        Self::with_upload_guard(store, None)
+    }
+
+    pub(crate) fn with_upload_guard(
+        store: Store,
+        upload_guard: Option<crate::egress::UploadGuard>,
+    ) -> Result<Self> {
         Ok(Self {
             inner: Arc::new(Inner {
                 store,
+                request_logs: CursorRequestLogs::default(),
                 ca: CaManager::managed()?,
                 ca_initialization: Mutex::new(()),
                 backend_addr: RwLock::new(None),
                 tab_mode: Arc::new(RwLock::new(TabMode::default())),
-                proxy: Mutex::new(ProxyRuntime::default()),
+                proxy: Mutex::new(ProxyRuntime::with_upload_guard(upload_guard)),
             }),
         })
     }
 
     pub fn set_backend_addr(&self, addr: SocketAddr) {
         *self.inner.backend_addr.write() = Some(addr);
+    }
+
+    pub(crate) fn request_logs(&self) -> &CursorRequestLogs {
+        &self.inner.request_logs
     }
 
     pub async fn proxy_port(&self) -> Option<u16> {
@@ -117,7 +137,7 @@ impl CursorHarness {
             && matches!(ca, CaState::Ready)
             && self.inner.backend_addr.read().is_some()
         {
-            self.enable().await?;
+            self.enable(false).await?;
         }
         let proxy = self.inner.proxy.lock().await;
         let proxy_url = proxy.url();
@@ -155,7 +175,7 @@ impl CursorHarness {
     pub async fn set_enabled(&self, enabled: bool) -> Result<CursorHarnessStatus> {
         if enabled {
             self.inner.store.set_cursor_takeover_enabled(true).await?;
-            self.enable().await?;
+            self.enable(true).await?;
         } else {
             self.inner.store.set_cursor_takeover_enabled(false).await?;
             self.disable().await?;
@@ -169,7 +189,7 @@ impl CursorHarness {
         Ok(saved)
     }
 
-    async fn enable(&self) -> Result<()> {
+    async fn enable(&self, restart_cursor: bool) -> Result<()> {
         if !matches!(self.inner.ca.state()?, CaState::Ready) {
             return Err(Error::Config(
                 "initialize and trust the CA before enabling Cursor".into(),
@@ -187,7 +207,7 @@ impl CursorHarness {
             .map(settings::settings_match)
             .transpose()?
             .unwrap_or(false);
-        if !settings_applied {
+        if restart_cursor && !settings_applied {
             // Terminating Cursor only makes the freshly written http.proxy take effect
             // sooner; it is optional, so a failed probe or kill must not block takeover.
             if let Err(error) = process::terminate_cursor().await {
@@ -209,6 +229,7 @@ impl CursorHarness {
                 ca,
                 requested_port,
                 self.inner.tab_mode.clone(),
+                self.inner.request_logs.clone(),
             )
             .await?;
         if let Err(error) = self.inner.store.set_proxy_port(actual_port).await {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-restart-cursor"
+description = "Enables the restart_cursor command without any pre-configured scope."
+commands.allow = ["restart_cursor"]
+
+[[permission]]
+identifier = "deny-restart-cursor"
+description = "Denies the restart_cursor command without any pre-configured scope."
+commands.deny = ["restart_cursor"]

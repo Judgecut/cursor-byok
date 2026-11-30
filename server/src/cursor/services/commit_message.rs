@@ -26,6 +26,7 @@ use crate::{
         protocol::{connect, proto::aiserver::v1 as ai},
         transport::TransportRegistry,
     },
+    cursor_request_log::associate_model,
     model::{
         CallOrigin, ContentPart, ModelInvocation, ModelRequest, ModelSpec, ProjectedContent,
         ProjectedMessage, PromptSpec, Role,
@@ -90,6 +91,7 @@ async fn generate_local(
     let model_id = settings.model_id.trim();
     ensure_configured_model(registry, model_id).await?;
     let invocation = build_invocation(&settings, model_id, build_user_content(&request, &diffs));
+    associate_model(&parts.extensions, &invocation.call_id, "call");
     let provider = registry.conversations().dependencies().provider.clone();
     let generated = generate(
         provider,

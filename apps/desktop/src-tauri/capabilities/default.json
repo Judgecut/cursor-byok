@@ -19,6 +19,7 @@
     "allow-open-terminal-with-command",
     "allow-check-portable-update",
     "allow-install-portable-update",
+    "allow-restart-cursor",
     "allow-set-dock-icon-visible",
     "clipboard-manager:allow-write-text",
     "autostart:default",

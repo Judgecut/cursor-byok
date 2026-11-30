@@ -14,9 +14,10 @@ use axum::{
     Router,
 };
 use tauri::{
-    async_runtime::JoinHandle, webview::Color, AppHandle, Manager, RunEvent, WebviewUrl,
+    async_runtime::JoinHandle, webview::Color, AppHandle, Emitter, Manager, RunEvent, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder,
 };
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio_util::sync::CancellationToken;
 
@@ -46,6 +47,11 @@ impl DesktopRuntime {
     fn show_dock_icon(&self) -> bool {
         self.show_dock_icon.load(Ordering::Acquire)
     }
+}
+
+#[tauri::command]
+async fn restart_cursor() -> std::result::Result<(), cursor_server::local_app::CursorRestartError> {
+    cursor_server::local_app::restart_cursor().await
 }
 
 #[tauri::command]
@@ -245,6 +251,7 @@ pub fn run() -> ExitCode {
             open_terminal_with_command,
             crate::update::check_portable_update,
             crate::update::install_portable_update,
+            restart_cursor,
             set_dock_icon_visible,
         ])
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
@@ -254,6 +261,7 @@ pub fn run() -> ExitCode {
         }))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
@@ -293,6 +301,42 @@ pub fn run() -> ExitCode {
             }
             let shutdown = CancellationToken::new();
             let server_shutdown = shutdown.clone();
+            let mut upload_blocks = server.subscribe_upload_blocks();
+            let notifications = app.handle().clone();
+            let notification_shutdown = shutdown.clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    let event = tokio::select! {
+                        _ = notification_shutdown.cancelled() => break,
+                        event = upload_blocks.recv() => event,
+                    };
+                    let block = match event {
+                        Ok(block) => block,
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(count)) => {
+                            tracing::warn!(count, "some upload notifications were missed");
+                            continue;
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    };
+                    if let Err(error) = notifications.emit("cursor-upload-threshold", &block) {
+                        tracing::warn!(%error, "failed to emit upload threshold event");
+                    }
+                    let body = if block.blocked {
+                        format!("发往 {} 的上传超过阈值，暂停上传 5 分钟。", block.host)
+                    } else {
+                        format!("发往 {} 的上传超过阈值，已记录。", block.host)
+                    };
+                    if let Err(error) = notifications
+                        .notification()
+                        .builder()
+                        .title("Cursor BYOK")
+                        .body(body)
+                        .show()
+                    {
+                        tracing::warn!(%error, "failed to show upload block notification");
+                    }
+                }
+            });
             let app_handle = app.handle().clone();
             let task = tauri::async_runtime::spawn(async move {
                 let result = server.serve_on(listener, server_shutdown).await;

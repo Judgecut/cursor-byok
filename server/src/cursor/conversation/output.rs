@@ -1000,6 +1000,7 @@ fn cursor_error(failure: RunFailure) -> Error {
     match failure {
         RunFailure::Protocol(message) => Error::Protocol(message),
         RunFailure::Provider(message) => Error::Provider(message),
+        RunFailure::Egress { status, reason } => Error::Egress { status, reason },
         RunFailure::Store(message) => Error::Store(message),
         RunFailure::Client(message) => Error::Protocol(message),
     }
@@ -1066,6 +1067,14 @@ pub(crate) fn finish_failed(handle: &TransportHandle, error: &Error) -> Result<(
                     value: STANDARD_NO_PAD.encode(detail.encode_to_vec()),
                 }],
             }
+        }
+        Error::Egress { status, .. } => {
+            let code = if *status == axum::http::StatusCode::FORBIDDEN {
+                ConnectCode::PermissionDenied
+            } else {
+                ConnectCode::ResourceExhausted
+            };
+            plain(code, error.to_string())
         }
         Error::Protocol(message) => plain(ConnectCode::InvalidArgument, message.clone()),
         Error::Decode(_) | Error::Json(_) => plain(ConnectCode::InvalidArgument, error.to_string()),

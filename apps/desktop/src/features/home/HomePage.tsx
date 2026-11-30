@@ -32,6 +32,7 @@ import { OverviewTabs, type OverviewTabId } from "./overview/OverviewTabs";
 import { OverviewTimeRangeFilter } from "./overview/OverviewTimeRangeFilter";
 import { CostQuotaProgress } from "./overview/CostQuotaProgress";
 import { useCostQuotaUsage } from "./overview/useCostQuotaUsage";
+import { RestartCursorButton } from "./RestartCursorButton";
 import styles from "./HomePage.module.scss";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
@@ -939,17 +940,20 @@ export function HomePage() {
         <button type="button" aria-pressed={trendGroup === "models"} onClick={() => setTrendGroup("models")}>{t("模型")}</button>
         <button type="button" aria-pressed={trendGroup === "suppliers"} onClick={() => setTrendGroup("suppliers")}>{t("供应商")}</button>
       </div>
-      <TooltipTrigger label={t("刷新")}>
-        <button
-          type="button"
-          className={controls.iconButton}
-          aria-label={t("刷新")}
-          disabled={manualRefreshing}
-          onClick={() => void refresh()}
-        >
-          <Icon className={(animate && manualRefreshing) ? controls.spin : ""} icon={refreshIcon} size="1.1em" />
-        </button>
-      </TooltipTrigger>
+      <div className={styles.quickActions}>
+        <TooltipTrigger label={t("刷新")}>
+          <button
+            type="button"
+            className={controls.iconButton}
+            aria-label={t("刷新")}
+            disabled={manualRefreshing}
+            onClick={() => void refresh()}
+          >
+            <Icon className={(animate && manualRefreshing) ? controls.spin : ""} icon={refreshIcon} size="1.1em" />
+          </button>
+        </TooltipTrigger>
+        <RestartCursorButton animate={animate} />
+      </div>
     </PageActions>
     <PageContent title={t("概览")} sections={sections} />
   </>;

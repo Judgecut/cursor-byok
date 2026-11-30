@@ -30,6 +30,7 @@ pub struct App {
     store: Store,
     pricing: PricingService,
     exchange_rates: ExchangeRateService,
+    upload_guard: crate::egress::UploadGuard,
 }
 
 impl App {
@@ -42,13 +43,16 @@ impl App {
         }
         let assets = PromptAssets::embedded()?;
         let compiler = PromptCompiler::new(assets);
+        let upload_guard = crate::egress::UploadGuard::load(store.clone()).await?;
         let plugin_runtime = PluginRuntime::managed()?;
         let plugins = PluginRegistry::managed(
             store.clone(),
             plugin_runtime.clone(),
             config.app_version.clone(),
-        )?;
-        let clients = crate::network::NetworkClients::new(store.clone());
+        )?
+        .with_upload_guard(upload_guard.clone());
+        let clients = crate::network::NetworkClients::new(store.clone())
+            .with_upload_guard(upload_guard.clone());
         let provider = std::sync::Arc::new(ProviderRouter::new(
             store.clone(),
             plugins.clone(),
@@ -86,7 +90,12 @@ impl App {
         let harness = control.cursor_harness().clone();
         let pricing = control.pricing().clone();
         let exchange_rates = control.exchange_rates().clone();
-        let mut router = api::router(registry.clone(), clients)?.merge(byok);
+        let mut router = api::router(registry.clone(), clients)?
+            .layer(axum::middleware::from_fn_with_state(
+                harness.request_logs().clone(),
+                crate::cursor_request_log::receive_link,
+            ))
+            .merge(byok);
         router = match &config.console {
             Some(ConsoleSource::Directory(directory)) => {
                 router.merge(control::web_router(control.clone(), directory))
@@ -103,8 +112,13 @@ impl App {
             store,
             pricing,
             exchange_rates,
+            upload_guard,
             config,
         })
+    }
+
+    pub fn subscribe_upload_blocks(&self) -> tokio::sync::broadcast::Receiver<crate::UploadBlock> {
+        self.upload_guard.subscribe()
     }
 
     pub fn merge_router(mut self, router: axum::Router) -> Self {
@@ -151,6 +165,7 @@ impl App {
         let address = listener.local_addr()?;
         self.registry.web_cache().set_service_addr(address);
         self.harness.set_backend_addr(address);
+        let request_log_writer = self.harness.request_logs().start(self.store.clone());
         self.pricing.start(shutdown.clone());
         self.exchange_rates.start(shutdown.clone());
         tracing::info!(%address, "cursor server listening");
@@ -164,12 +179,12 @@ impl App {
             .into_future();
         tokio::pin!(server);
 
-        tokio::select! {
+        let result = tokio::select! {
             result = &mut server => {
                 if let Err(error) = harness.disable().await {
                     tracing::warn!(%error, "failed to disable Cursor harness after server stop");
                 }
-                result?
+                result
             },
             () = shutdown.cancelled() => {
                 if let Err(error) = harness.disable().await {
@@ -177,11 +192,17 @@ impl App {
                 }
                 registry.shutdown().await;
                 match tokio::time::timeout(Duration::from_secs(10), &mut server).await {
-                    Ok(result) => result?,
-                    Err(_) => tracing::warn!("graceful shutdown timed out; forcing server close"),
+                    Ok(result) => result,
+                    Err(_) =>
+                    {
+                        tracing::warn!("graceful shutdown timed out; forcing server close");
+                        Ok(())
+                    }
                 }
             }
-        }
+        };
+        request_log_writer.stop().await;
+        result?;
         Ok(())
     }
 }

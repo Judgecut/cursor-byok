@@ -1,10 +1,11 @@
 import { test as base, expect } from "@playwright/test";
-import type { CallDetail, CostQuotaUsage, ExchangeRateSyncState, InterfaceSettings, Model, ModelInput, Overview, PricingSettings, Provider, ProviderInput } from "../../src/shared/api";
+import type { CallDetail, CostQuotaUsage, ExchangeRateSyncState, InterfaceSettings, Model, ModelInput, Overview, PricingSettings, Provider, ProviderInput, UploadLimits } from "../../src/shared/api";
 
 type ManagementState = {
   providers: Provider[];
   models: Model[];
   settings: InterfaceSettings;
+  uploadLimits: UploadLimits;
   pricingSettings: PricingSettings;
   exchangeRateSync: ExchangeRateSyncState;
   nextExchangeRateSnapshot: ExchangeRateSyncState["snapshot"];
@@ -44,6 +45,7 @@ export const test = base.extend<{ management: ManagementState }>({
       providers: [],
       models: [],
       settings,
+      uploadLimits: { enabled: true, threshold_mib: 128 },
       pricingSettings: { assumed_cache_hit_rate_bps: 9_000 },
       exchangeRateSync: { auto_sync_enabled: true, snapshot: null, last_attempted_at_ms: null, last_synced_at_ms: null, last_error: null, syncing: false },
       nextExchangeRateSnapshot: null,
@@ -148,6 +150,11 @@ export const test = base.extend<{ management: ManagementState }>({
       {
         response = { ...body, default_prompt: "Write a commit message." };
       }
+      else if (path === "/settings/upload-limits" && method === "PUT")
+      {
+        state.uploadLimits = body as UploadLimits;
+        response = state.uploadLimits;
+      }
       else if (path === "/pricing/settings" && method === "PUT")
       {
         state.pricingSettings = body as PricingSettings;
@@ -172,6 +179,7 @@ export const test = base.extend<{ management: ManagementState }>({
           "/settings/ports": { proxy_port: 0, service_port: 0 },
           "/settings/storage/statistics": { call_count: 1, trace_count: 0 },
           "/settings/proxy": { mode: "default", address: "", auth_enabled: false, username: "", has_password: false },
+          "/settings/upload-limits": state.uploadLimits,
           "/settings/tab": { mode: "public", address: "" },
           "/settings/desktop": { silent_start: false, show_dock_icon: true },
           "/settings/external-api": { enabled: false, api_key: "" },

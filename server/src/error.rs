@@ -13,6 +13,11 @@ pub enum Error {
     Config(String),
     #[error("protocol error: {0}")]
     Protocol(String),
+    #[error("outbound protection: {reason}")]
+    Egress {
+        status: StatusCode,
+        reason: &'static str,
+    },
     #[error("provider error: {0}")]
     Provider(String),
     #[error("upstream error (status {status:?}, code {code:?}): {message}")]
@@ -50,6 +55,7 @@ pub enum Error {
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
         let status = match self {
+            Self::Egress { status, .. } => status,
             Self::Config(_) | Self::Protocol(_) | Self::Decode(_) | Self::Json(_) => {
                 StatusCode::BAD_REQUEST
             }
@@ -68,6 +74,8 @@ impl IntoResponse for Error {
         let code = match status {
             StatusCode::BAD_REQUEST => "invalid_argument",
             StatusCode::NOT_FOUND => "not_found",
+            StatusCode::FORBIDDEN => "permission_denied",
+            StatusCode::PAYLOAD_TOO_LARGE | StatusCode::TOO_MANY_REQUESTS => "resource_exhausted",
             StatusCode::CONFLICT => "aborted",
             StatusCode::BAD_GATEWAY => "unavailable",
             _ => "internal",

@@ -384,6 +384,51 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn migration_0018_preserves_prior_model_call_rows() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let migrations = migrator_with_line_endings(MigrationLineEndings::Lf);
+        let previous = Migrator {
+            migrations: Cow::Owned(
+                migrations
+                    .iter()
+                    .take_while(|migration| migration.version < 18)
+                    .cloned()
+                    .collect(),
+            ),
+            ..Migrator::DEFAULT
+        };
+        previous.run(&pool).await.unwrap();
+        sqlx::query("INSERT INTO cursor_run_traces (request_id, received_at_ms, route, status) VALUES ('existing-trace', 42, 'cursor_official', 'completed')")
+            .execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO llm_calls (call_id, run_id, conversation_id, provider_call_index, provider_type, provider_url, request_type, request_url, model_id, display_name, status, created_at_ms, message_count, tool_count, detailed) VALUES ('existing-call', 'run', 'conversation', 1, 'openai-chat', 'https://example.test', 'openai-chat', 'https://example.test', 'model', 'Model', 'completed', 43, 1, 0, 0)")
+            .execute(&pool).await.unwrap();
+        migrations.run(&pool).await.unwrap();
+        let received: i64 = sqlx::query_scalar(
+            "SELECT received_at_ms FROM cursor_run_traces WHERE request_id = 'existing-trace'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(received, 42);
+        let called: i64 = sqlx::query_scalar(
+            "SELECT created_at_ms FROM llm_calls WHERE call_id = 'existing-call'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(called, 43);
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cursor_request_logs")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[tokio::test]
     async fn migration_0017_defaults_existing_provider_icons_to_automatic() {
         let pool = SqlitePoolOptions::new()
             .max_connections(1)

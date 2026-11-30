@@ -35,7 +35,7 @@ use crate::{
         CommitSettings, DesktopSettings, ExternalApiSettings, InterfaceSettings,
         InterfaceSettingsPatch, LlmCallFilter, PortSettings, ProxySettings, ProxySettingsInput,
         SaveSupplierPricingInput, StatisticsStorage, Store, SupplierPricingView, TabSettings,
-        TimelineCallRef,
+        TimelineCallRef, UploadLimits,
     },
     Error, Result,
 };
@@ -162,7 +162,10 @@ impl ControlService {
         let pricing = PricingService::new(store.clone(), clients.clone());
         let exchange_rates = ExchangeRateService::new(store.clone(), clients.clone());
         Ok(Self {
-            cursor_harness: CursorHarness::new(store.clone())?,
+            cursor_harness: CursorHarness::with_upload_guard(
+                store.clone(),
+                clients.upload_guard().cloned(),
+            )?,
             store,
             provider,
             plugin_runtime,
@@ -190,6 +193,10 @@ impl ControlService {
 
     pub fn cursor_harness(&self) -> &CursorHarness {
         &self.cursor_harness
+    }
+
+    pub(crate) fn request_log_store(&self) -> &Store {
+        &self.store
     }
 
     pub async fn plugins(&self) -> Vec<PluginDescriptor> {
@@ -848,6 +855,17 @@ impl ControlService {
 
     pub async fn proxy_settings(&self) -> Result<ProxySettings> {
         self.store.proxy_settings().await
+    }
+
+    pub(crate) async fn upload_limits(&self) -> Result<UploadLimits> {
+        self.store.upload_limits().await
+    }
+
+    pub(crate) async fn set_upload_limits(&self, limits: UploadLimits) -> Result<UploadLimits> {
+        match self.clients.upload_guard() {
+            Some(guard) => guard.save_limits(limits).await,
+            None => self.store.set_upload_limits(limits).await,
+        }
     }
 
     pub async fn set_proxy_settings(&self, settings: ProxySettingsInput) -> Result<ProxySettings> {

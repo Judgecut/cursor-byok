@@ -19,6 +19,7 @@ const LOCAL_NO_PROXY: &str = "localhost,127.0.0.0/8,::1";
 pub struct NetworkClients {
     store: Store,
     cache: Arc<RwLock<ClientCache>>,
+    upload_guard: Option<crate::egress::UploadGuard>,
 }
 
 #[derive(Default)]
@@ -33,7 +34,17 @@ impl NetworkClients {
         Self {
             store,
             cache: Arc::new(RwLock::new(ClientCache::default())),
+            upload_guard: None,
         }
+    }
+
+    pub(crate) fn with_upload_guard(mut self, guard: crate::egress::UploadGuard) -> Self {
+        self.upload_guard = Some(guard);
+        self
+    }
+
+    pub(crate) fn upload_guard(&self) -> Option<&crate::egress::UploadGuard> {
+        self.upload_guard.as_ref()
     }
 
     pub async fn default_client(&self) -> Result<reqwest::Client> {
@@ -84,10 +95,13 @@ impl NetworkClients {
         {
             return Ok(client.clone());
         }
-        let client = client_builder(&self.store)
-            .await?
-            .timeout(timeout)
-            .build()?;
+        let mut builder = client_builder(&self.store).await?.timeout(timeout);
+        if self.upload_guard.is_some() {
+            builder = builder
+                .redirect(reqwest::redirect::Policy::none())
+                .retry(reqwest::retry::never());
+        }
+        let client = builder.build()?;
         cache.provider = Some((timeout, client.clone()));
         Ok(client)
     }

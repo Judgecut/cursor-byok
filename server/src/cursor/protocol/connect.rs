@@ -12,6 +12,8 @@ pub enum ConnectCode {
     Canceled,
     InvalidArgument,
     NotFound,
+    PermissionDenied,
+    ResourceExhausted,
     Unavailable,
     Internal,
 }
@@ -22,6 +24,8 @@ impl ConnectCode {
             Self::Canceled => "canceled",
             Self::InvalidArgument => "invalid_argument",
             Self::NotFound => "not_found",
+            Self::PermissionDenied => "permission_denied",
+            Self::ResourceExhausted => "resource_exhausted",
             Self::Unavailable => "unavailable",
             Self::Internal => "internal",
         }

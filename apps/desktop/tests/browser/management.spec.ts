@@ -2,6 +2,58 @@ import type { Locator } from "@playwright/test";
 import type { OverviewFilterSupplier, OverviewModelSummary } from "../../src/shared/api";
 import { test, expect } from "./fixtures";
 
+test("offers the accented Cursor restart action only on the Windows overview", async ({ page }) =>
+{
+  await page.addInitScript(() =>
+  {
+    let eventId = 0;
+    Object.defineProperty(navigator, "userAgent", { value: "Windows", configurable: true });
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: "main" } },
+        transformCallback: () => ++eventId,
+        invoke: async (command: string) =>
+        {
+          if (command === "restart_cursor") document.documentElement.dataset.cursorRestarted = "true";
+          if (command === "plugin:app|version") return "1.0.6";
+          if (command === "plugin:window|is_maximized") return false;
+          if (command === "plugin:event|listen") return ++eventId;
+          return null;
+        },
+      },
+    });
+  });
+  await page.setViewportSize({ width: 820, height: 558 });
+  await page.goto("#/");
+  const restart = page.getByRole("button", { name: "Restart Cursor", exact: true });
+  await expect(restart).toBeVisible();
+  await expect(restart).toHaveCSS("color", "rgb(64, 196, 99)");
+  await restart.click();
+  await expect(page.locator("html")).toHaveAttribute("data-cursor-restarted", "true");
+  await expect(page.getByText("Cursor launched", { exact: true })).toBeVisible();
+  await page.locator('a[href="#/harness/cursor"]').click();
+  await expect(page).toHaveURL(/#\/harness\/cursor$/);
+  await expect(restart).toHaveCount(0);
+});
+
+test("saves upload limits and reads them back after reloading", async ({ page, management }) =>
+{
+  await page.goto("#/settings");
+  const threshold = page.getByLabel("1-minute upload threshold per host (MiB)", { exact: true });
+  const breaker = page.getByRole("switch", { name: "Enable upload circuit breaker", exact: true });
+  await expect(threshold).toHaveValue("128");
+  await expect(breaker).toHaveAttribute("aria-checked", "true");
+  await threshold.fill("256");
+  await breaker.click();
+  await page.getByText("Upload limits", { exact: true }).locator("../..").getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => management.uploadLimits).toEqual({ enabled: false, threshold_mib: 256 });
+  await page.reload();
+  await expect(threshold).toHaveValue("256");
+  await expect(breaker).toHaveAttribute("aria-checked", "false");
+});
+
 async function selectProviderIcon(input: Locator, name: string, content: number | number[] | string)
 {
   await input.evaluate((element, { name, content }) =>
@@ -664,7 +716,7 @@ test("collapses the sidebar at minimum window size and remembers the choice with
   await expect.poll(async () => (await tooltip.boundingBox())!.x).toBeGreaterThan((await sidebar.boundingBox())!.x + 56);
   await page.keyboard.press("Escape");
   await expect(tooltip).toBeHidden();
-  await navigation.getByRole("link", { name: /^Cursor/ }).hover();
+  await navigation.getByRole("link", { name: "Cursor · Not taken over", exact: true }).hover();
   await expect(tooltip).toHaveText("Cursor · Not taken over");
 
   const promotion = navigation.getByRole("button", { name: /^Sidebar example/ });

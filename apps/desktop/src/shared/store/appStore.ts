@@ -36,6 +36,7 @@ import {
   type SpeedAggregate,
   type SupplierPricingView,
 } from "../api";
+import { restartCursor as restartNativeCursor } from "../native/appLifecycle";
 import { applyTheme, type ThemeId } from "../theme/theme";
 import { exchangeRateKey, resolveExchangeRate, type DisplayCurrency, type ExchangeRates, type ForeignCurrency } from "../utils/costFormat";
 import type { CustomRange } from "../utils/timeRange";
@@ -607,6 +608,19 @@ export const appStore = {
     try { update({ cursorHarness: await api.setCursorEnabled(enabled) }); }
     catch (cause) { update({ error: cause instanceof Error ? cause.message : String(cause) }); }
     finally { update({ cursorBusy: false }); }
+  },
+  async restartCursor() {
+    if (snapshot.cursorBusy) return false;
+    update({ cursorBusy: true, error: null });
+    try {
+      await restartNativeCursor();
+      return true;
+    } catch (cause) {
+      update({ error: cause instanceof Error ? cause.message : String(cause) });
+      return false;
+    } finally {
+      update({ cursorBusy: false });
+    }
   },
   async createModels(models: ModelInput[]) {
     update({ cursorBusy: true, error: null });

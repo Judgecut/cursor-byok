@@ -39,6 +39,7 @@ pub(crate) fn recorded_headers(
 #[derive(Clone)]
 pub struct CallRecorder {
     inner: Arc<Inner>,
+    upload_guard: Option<crate::egress::UploadGuard>,
 }
 
 pub(crate) struct CancelOnDrop {
@@ -127,10 +128,23 @@ const MAX_BUFFERED_BYTES: usize = 256 * 1024;
 const MAX_BUFFER_AGE: std::time::Duration = std::time::Duration::from_millis(50);
 
 impl CallRecorder {
+    pub(crate) fn with_upload_guard(mut self, guard: Option<&crate::egress::UploadGuard>) -> Self {
+        self.upload_guard = guard.cloned();
+        self
+    }
+
+    pub(crate) fn prepare_upload(&self, request: &mut reqwest::Request) -> Result<()> {
+        if let Some(guard) = &self.upload_guard {
+            guard.prepare_request(request)?;
+        }
+        Ok(())
+    }
+
     pub async fn start(store: Store, mut call: NewLlmCall) -> Result<Self> {
         call.detailed = store.detailed_logging().await?;
         store.start_llm_call(&call).await?;
         Ok(Self {
+            upload_guard: None,
             inner: Arc::new(Inner {
                 store,
                 base_call: call.clone(),
@@ -558,6 +572,7 @@ fn finish_reason(reason: FinishReason) -> &'static str {
 
 fn error_kind(error: &crate::Error) -> &'static str {
     match error {
+        crate::Error::Egress { .. } => "outbound_policy",
         crate::Error::Provider(_) | crate::Error::Upstream { .. } | crate::Error::Http(_) => {
             "provider"
         }

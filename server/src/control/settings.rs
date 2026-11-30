@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::store::{
     CommitPromptLocale, CommitSettings, DesktopSettings, ExternalApiSettings, InterfaceSettings,
     InterfaceSettingsPatch, PortSettings, ProxySettings, ProxySettingsInput, StatisticsStorage,
-    StatisticsStorageScope, TabSettings,
+    StatisticsStorageScope, TabSettings, UploadLimits,
 };
 
 use super::{ControlService, ObservabilitySettings};
@@ -81,6 +81,19 @@ pub async fn update_proxy(
     Json(settings): Json<ProxySettingsInput>,
 ) -> Result<Json<ProxySettings>> {
     Ok(Json(service.set_proxy_settings(settings).await?))
+}
+
+pub(super) async fn get_upload_limits(
+    State(service): State<ControlService>,
+) -> Result<Json<UploadLimits>> {
+    Ok(Json(service.upload_limits().await?))
+}
+
+pub(super) async fn update_upload_limits(
+    State(service): State<ControlService>,
+    Json(limits): Json<UploadLimits>,
+) -> Result<Json<UploadLimits>> {
+    Ok(Json(service.set_upload_limits(limits).await?))
 }
 
 pub async fn get_tab(State(service): State<ControlService>) -> Result<Json<TabSettings>> {

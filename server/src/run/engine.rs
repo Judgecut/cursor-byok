@@ -1064,5 +1064,10 @@ fn failure_message(failure: &RunFailure) -> String {
         | RunFailure::Provider(message)
         | RunFailure::Store(message)
         | RunFailure::Client(message) => message.clone(),
+        RunFailure::Egress { status, reason } => crate::Error::Egress {
+            status: *status,
+            reason,
+        }
+        .to_string(),
     }
 }

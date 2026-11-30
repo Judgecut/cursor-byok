@@ -1,0 +1,29 @@
+@use "../../styles/typography" as type;
+
+.content
+{
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.fields
+{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 12px;
+}
+
+.toggle
+{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.content small
+{
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+}

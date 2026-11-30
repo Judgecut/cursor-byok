@@ -37,6 +37,7 @@ const MAX_IMPORT_DRAFTS: usize = 256;
 #[derive(Clone)]
 pub struct PluginRegistry {
     inner: Arc<RegistryInner>,
+    upload_guard: Option<crate::egress::UploadGuard>,
 }
 
 struct RegistryInner {
@@ -136,6 +137,7 @@ impl PluginRegistry {
     pub fn managed(store: Store, runtime: PluginRuntime, app_version: String) -> Result<Self> {
         let data = PluginDataStore::managed()?;
         Ok(Self {
+            upload_guard: None,
             inner: Arc::new(RegistryInner {
                 store,
                 runtime,
@@ -146,6 +148,11 @@ impl PluginRegistry {
                 oauth_sessions: Mutex::new(HashMap::new()),
             }),
         })
+    }
+
+    pub(crate) fn with_upload_guard(mut self, guard: crate::egress::UploadGuard) -> Self {
+        self.upload_guard = Some(guard);
+        self
     }
 
     pub async fn plugins(&self) -> Vec<PluginDescriptor> {
@@ -1327,6 +1334,7 @@ impl PluginRegistry {
                     executable.to_path_buf(),
                     self.inner.catalog.loader().clone(),
                     self.inner.store.clone(),
+                    self.upload_guard.clone(),
                 ))
             })
             .clone()

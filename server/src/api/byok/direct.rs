@@ -146,20 +146,27 @@ impl NativeForwarder {
             })
             .collect::<serde_json::Map<_, _>>();
         let client = self.clients.provider_client(self.request_timeout).await?;
-        let recorder = CallRecorder::start(self.store.clone(), new_call).await?;
+        let recorder = CallRecorder::start(self.store.clone(), new_call)
+            .await?
+            .with_upload_guard(self.clients.upload_guard());
         recorder
             .request(Value::Object(logged_headers), &body)
             .await?;
-        let request = client
+        let mut request = client
             .post(&request_url)
             .headers(upstream_headers)
-            .json(&body);
+            .json(&body)
+            .build()?;
+        if let Err(error) = recorder.prepare_upload(&mut request) {
+            recorder.failed(&error).await?;
+            return Err(error);
+        }
         recorder.mark_request_sent().await;
-        let response = match request.send().await {
+        let response = match client.execute(request).await {
             Ok(response) => response,
             Err(error) => {
                 recorder.mark_stream_ended().await;
-                let error = Error::Http(error);
+                let error = crate::egress::request_error(error);
                 recorder.failed(&error).await?;
                 return Err(error);
             }

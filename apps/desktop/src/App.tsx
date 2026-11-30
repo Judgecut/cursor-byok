@@ -1,4 +1,7 @@
 import { useEffect, useRef } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { CursorUploadBlock } from "./shared/api";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { TooltipProvider } from "./shared/ui/Tooltip";
 import { MessageProvider } from "./shared/ui/MessageProvider";
@@ -7,6 +10,7 @@ import { AppFrame } from "./shell/AppFrame";
 import { AppLayout } from "./shell/AppLayout";
 import { CallsPage } from "./features/calls/CallsPage";
 import { CallDetailsPage } from "./features/calls/CallDetailsPage";
+import { CursorRequestLogsPage } from "./features/cursor-request-logs/CursorRequestLogsPage";
 import { CursorSettingsPage } from "./features/models/CursorSettingsPage";
 import { HomePage } from "./features/home/HomePage";
 import { PluginManagementPage } from "./features/plugins/PluginManagementPage";
@@ -48,6 +52,7 @@ export function App() {
             <Route element={<AppLayout />}>
               <Route index element={<HomePage />} />
               <Route path="calls" element={<CallsPage />} />
+              <Route path="cursor-request-logs" element={<CursorRequestLogsPage />} />
               <Route path="harness/cursor" element={<CursorSettingsPage />} />
               <Route path="plugins" element={<PluginManagementPage />} />
               <Route path="settings" element={<SettingsPage />} />
@@ -66,6 +71,24 @@ function AppMessages() {
   const previousError = useRef<string | null>(null);
   const lastAutomaticUpdateCheckAt = useRef(0);
   const showMessage = useMessage();
+
+  useEffect(() =>
+  {
+    if (!isTauri()) return;
+    let disposed = false;
+    const subscription = listen<CursorUploadBlock>("cursor-upload-threshold", ({ payload }) =>
+    {
+      if (!disposed) showMessage(payload.blocked
+        ? t("已拦截发往 {host} 的异常上传", { host: payload.host })
+        : t("发往 {host} 的上传已超过阈值", { host: payload.host }), { duration: 10_000 });
+    });
+    void subscription.catch((error) => console.warn("Could not subscribe to Cursor upload blocks", error));
+    return () =>
+    {
+      disposed = true;
+      void subscription.then((unlisten) => unlisten()).catch(() => {});
+    };
+  }, [showMessage]);
 
   useEffect(() => {
     if (error && error !== previousError.current) showMessage(error);

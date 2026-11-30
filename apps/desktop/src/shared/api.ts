@@ -5,6 +5,71 @@ import type { DisplayCurrency, ExchangeRates, ExchangeRateSnapshot } from "./uti
 
 export type RequestFormat = "openai-chat" | "openai-responses" | "anthropic" | "gemini";
 
+export interface CursorRequestLog
+{
+  id: string;
+  parent_id: string | null;
+  started_at_ms: number;
+  source: "proxy_direct" | "proxy_local" | "backend_forward" | "backend_direct";
+  kind: "http" | "connect" | "websocket";
+  outcome: "pending" | "headers" | "connected" | "intercepted" | "completed" | "failed" | "interrupted";
+  host: string | null;
+  port: number | null;
+  method: string | null;
+  route: string | null;
+  status: number | null;
+  headers_ms: number | null;
+  connected_ms: number | null;
+  duration_ms: number | null;
+  error_category: string | null;
+  uploaded_bytes: number | null;
+  downloaded_bytes: number | null;
+}
+
+export interface CursorRequestLogCoverage
+{
+  proxy_running: boolean;
+  checked_through_ms: number | null;
+  gaps: {
+    from_ms: number;
+    through_ms: number;
+    reason: "expired" | "unknown" | "events_lost";
+    dropped_events_in_session: number | null;
+  }[];
+}
+
+export interface CursorUploadBlock
+{
+  host: string;
+  at_ms: number;
+  retry_at_ms: number;
+  attempted_bytes: number;
+  limit_bytes: number;
+  reason: string;
+  blocked: boolean;
+}
+
+export interface CursorRequestLogList
+{
+  items: CursorRequestLog[];
+  next_cursor: string | null;
+  coverage: CursorRequestLogCoverage;
+  upload_blocks: CursorUploadBlock[];
+  traffic: {
+    uploaded_bytes: number;
+    downloaded_bytes: number;
+    unmeasured_requests: number;
+  };
+}
+
+export interface CursorRequestLogDetail
+{
+  entry: CursorRequestLog;
+  parent: CursorRequestLog | null;
+  forwards: CursorRequestLog[];
+  call_ids: string[];
+}
+
 export interface Provider {
   provider_id: string;
   sort_order: number;
@@ -157,6 +222,12 @@ export interface CursorHarnessStatus {
 export interface PortSettings {
   proxy_port: number;
   service_port: number;
+}
+
+export interface UploadLimits
+{
+  enabled: boolean;
+  threshold_mib: number;
 }
 
 export interface ExternalApiSettings {
@@ -940,6 +1011,8 @@ export const api = {
     return request<CallListResult>(`/llm-calls${query ? `?${query}` : ""}`, init);
   },
   call: (id: string) => request<CallDetail>(`/llm-calls/${encodeURIComponent(id)}`),
+  cursorRequestLogs: (query: URLSearchParams, signal?: AbortSignal) => request<CursorRequestLogList>(`/cursor-request-logs?${query}`, { signal }),
+  cursorRequestLog: (id: string, signal?: AbortSignal) => request<CursorRequestLogDetail>(`/cursor-request-logs/${encodeURIComponent(id)}`, { signal }),
   openCallDetails: async (id: string) => {
     const url = new URL(window.location.href);
     url.hash = `/calls/${encodeURIComponent(id)}`;
@@ -950,6 +1023,8 @@ export const api = {
   setObservability: (detailed: boolean) => request<{ detailed: boolean }>("/settings/observability", { method: "PUT", body: JSON.stringify({ detailed }) }),
   ports: () => request<PortSettings>("/settings/ports"),
   setPorts: (settings: PortSettings) => request<PortSettings>("/settings/ports", { method: "PUT", body: JSON.stringify(settings) }),
+  uploadLimits: () => request<UploadLimits>("/settings/upload-limits"),
+  setUploadLimits: (limits: UploadLimits) => request<UploadLimits>("/settings/upload-limits", { method: "PUT", body: JSON.stringify(limits) }),
   externalApiSettings: () => request<ExternalApiSettings>("/settings/external-api"),
   setExternalApiSettings: (settings: ExternalApiSettings) => request<ExternalApiSettings>("/settings/external-api", { method: "PUT", body: JSON.stringify(settings) }),
   statisticsStorage: () => request<StatisticsStorage>("/settings/storage/statistics"),

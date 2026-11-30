@@ -21,14 +21,20 @@ pub(crate) async fn send_once<F>(
 where
     F: FnOnce() -> reqwest::RequestBuilder,
 {
-    let request = build();
+    if cancellation.is_cancelled() {
+        return Ok(Attempt::Cancelled);
+    }
+    let (client, request) = build().build_split();
+    let mut request = request?;
     if let Some(recorder) = recorder {
+        recorder.prepare_upload(&mut request)?;
         recorder.mark_request_sent().await;
     }
     let response = tokio::select! {
         _ = cancellation.cancelled() => return Ok(Attempt::Cancelled),
-        response = request.send() => response,
-    }?;
+        response = client.execute(request) => response,
+    }
+    .map_err(crate::egress::request_error)?;
     if let Some(recorder) = recorder {
         recorder
             .response_headers(response.status().as_u16())
@@ -161,6 +167,15 @@ mod tests {
             })
             .await
             .unwrap();
+        let listener = std::sync::Arc::new(
+            tokio::net::TcpListener::bind(("127.0.0.1", 0))
+                .await
+                .unwrap(),
+        );
+        let url = format!(
+            "http://{}/v1/chat/completions",
+            listener.local_addr().unwrap()
+        );
         let recorder = CallRecorder::start(
             store.clone(),
             NewLlmCall {
@@ -172,7 +187,7 @@ mod tests {
                 provider_type: ProviderType::OpenAiChat,
                 provider_url: "https://example.com".into(),
                 request_type: ProviderType::OpenAiChat,
-                request_url: "https://example.com/v1/chat/completions".into(),
+                request_url: url.clone(),
                 model_id: "test-model".into(),
                 display_name: "Test Model".into(),
                 reasoning_effort: None,
@@ -185,17 +200,31 @@ mod tests {
             },
         )
         .await
-        .unwrap();
+        .unwrap()
+        .with_upload_guard(Some(
+            &crate::egress::UploadGuard::load(store.clone())
+                .await
+                .unwrap(),
+        ));
 
+        let server_listener = listener.clone();
+        let mock = tokio::spawn(async move {
+            let (mut socket, _) = server_listener.accept().await.unwrap();
+            let mut request_head = [0_u8; 1024];
+            let _ = socket.read(&mut request_head).await.unwrap();
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                .await
+                .unwrap();
+        });
         let test_start = std::time::Instant::now();
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         let pre_send_ms = test_start.elapsed().as_millis() as i64;
         let send_window_start = std::time::Instant::now();
-        let url = server(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").await;
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let attempt = send_once(
             "test",
-            || client.get(&url),
+            || client.post(&url).body("normal"),
             &CancellationToken::new(),
             Some(&recorder),
         )
@@ -204,6 +233,7 @@ mod tests {
         let send_window_ms = send_window_start.elapsed().as_millis() as i64;
         assert!(matches!(attempt, Attempt::Response(_)));
         recorder.completed(FinishReason::Stop).await.unwrap();
+        mock.await.unwrap();
 
         let call = store.llm_call("attempt-send-once").await.unwrap().unwrap();
         let ttfb = call.ttfb_ms.unwrap();

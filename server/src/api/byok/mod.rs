@@ -170,6 +170,7 @@ async fn generate(
             Ok(Some(config)) if protocol.provider_type() == config.provider_type() => {
                 return match native.forward(protocol, &headers, body, &config).await {
                     Ok(response) => response,
+                    Err(error @ Error::Egress { status, .. }) => api_error(status, error),
                     Err(error) => api_error(StatusCode::BAD_GATEWAY, error),
                 };
             }
@@ -200,6 +201,7 @@ async fn generate(
         match output::complete(protocol, stream, &id, &parsed.public_model_id).await {
             Ok(response) => response.into_response(),
             Err(Error::Protocol(message)) => api_error(StatusCode::BAD_REQUEST, message),
+            Err(error @ Error::Egress { status, .. }) => api_error(status, error),
             Err(error) => api_error(StatusCode::BAD_GATEWAY, error),
         }
     }

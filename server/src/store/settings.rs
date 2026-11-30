@@ -7,6 +7,7 @@ use super::{now_ms, Store};
 
 const PORT_SETTINGS_KEY: &str = "network_ports";
 const PROXY_SETTINGS_KEY: &str = "outbound_proxy";
+const UPLOAD_LIMITS_KEY: &str = "cursor_upload_policy";
 const TAB_SETTINGS_KEY: &str = "cursor_tab";
 const INSTALLATION_ID_KEY: &str = "installation_id";
 const DESKTOP_SETTINGS_KEY: &str = "desktop_lifecycle";
@@ -30,6 +31,34 @@ pub const PUBLIC_TAB_SERVICE_URL: &str = "https://tab.leokun.cn";
 pub struct PortSettings {
     pub proxy_port: u16,
     pub service_port: u16,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct UploadLimits {
+    pub enabled: bool,
+    pub threshold_mib: u32,
+}
+
+impl Default for UploadLimits {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            threshold_mib: 128,
+        }
+    }
+}
+
+pub(crate) async fn read_upload_limits<'e>(
+    executor: impl sqlx::SqliteExecutor<'e>,
+) -> Result<UploadLimits> {
+    let value: Option<String> =
+        sqlx::query_scalar("SELECT value_json FROM service_settings WHERE setting_key = ?")
+            .bind(UPLOAD_LIMITS_KEY)
+            .fetch_optional(executor)
+            .await?;
+    value
+        .map(|value| serde_json::from_str(&value).map_err(Into::into))
+        .unwrap_or_else(|| Ok(UploadLimits::default()))
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -619,6 +648,27 @@ impl Store {
         Ok(value
             .as_deref()
             .map_or_else(ProxySettingsSecret::default, read_proxy_settings))
+    }
+
+    pub(crate) async fn upload_limits(&self) -> Result<UploadLimits> {
+        read_upload_limits(&self.pool).await
+    }
+
+    pub(crate) async fn set_upload_limits(&self, limits: UploadLimits) -> Result<UploadLimits> {
+        if limits.threshold_mib == 0 {
+            return Err(crate::Error::Protocol(
+                "upload threshold must be positive".into(),
+            ));
+        }
+        let value = serde_json::to_string(&limits)?;
+        let _write = self.writes.lock().await;
+        sqlx::query("INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms")
+            .bind(UPLOAD_LIMITS_KEY)
+            .bind(value)
+            .bind(now_ms())
+            .execute(&self.pool)
+            .await?;
+        Ok(limits)
     }
 
     pub async fn proxy_settings(&self) -> Result<ProxySettings> {

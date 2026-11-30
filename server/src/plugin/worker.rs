@@ -81,16 +81,18 @@ struct HostContext {
     plugin_id: String,
     network_hosts: Arc<HashSet<String>>,
     store: Store,
+    upload_guard: Option<crate::egress::UploadGuard>,
     invocations: Arc<Mutex<HashMap<String, Arc<InvocationState>>>>,
     streams: Arc<Mutex<HashMap<String, StreamLines>>>,
 }
 
 impl PluginWorker {
-    pub fn new(
+    pub(crate) fn new(
         plugin: &PluginEntry,
         executable: PathBuf,
         loader: PluginDefinitionLoader,
         store: Store,
+        upload_guard: Option<crate::egress::UploadGuard>,
     ) -> Self {
         let plugin_id = plugin.manifest.id.clone();
         Self {
@@ -107,6 +109,7 @@ impl PluginWorker {
                             .collect(),
                     ),
                     store,
+                    upload_guard,
                     invocations: Arc::new(Mutex::new(HashMap::new())),
                     streams: Arc::new(Mutex::new(HashMap::new())),
                 },
@@ -533,14 +536,13 @@ impl HostContext {
         params: serde_json::Value,
     ) -> Result<serde_json::Value> {
         let (request, cancellation, recorder) = self.request(request_id, &params).await?;
-        let request = request.timeout(Duration::from_secs(60));
-        if let Some(recorder) = &recorder {
-            recorder.mark_request_sent().await;
-        }
-        let response = tokio::select! {
-            _ = cancellation.cancelled() => return Err(Error::Cancelled),
-            response = request.send() => response?,
-        };
+        let response = self
+            .send_network(
+                request.timeout(Duration::from_secs(60)),
+                &cancellation,
+                recorder.as_ref(),
+            )
+            .await?;
         let status = response.status().as_u16();
         if let Some(recorder) = &recorder {
             recorder.response_headers(status).await?;
@@ -578,13 +580,9 @@ impl HostContext {
         params: serde_json::Value,
     ) -> Result<serde_json::Value> {
         let (request, cancellation, recorder) = self.request(request_id, &params).await?;
-        if let Some(recorder) = &recorder {
-            recorder.mark_request_sent().await;
-        }
-        let response = tokio::select! {
-            _ = cancellation.cancelled() => return Err(Error::Cancelled),
-            response = request.send() => response?,
-        };
+        let response = self
+            .send_network(request, &cancellation, recorder.as_ref())
+            .await?;
         let status = response.status().as_u16();
         if let Some(recorder) = &recorder {
             recorder.response_headers(status).await?;
@@ -659,6 +657,26 @@ impl HostContext {
             "status": status,
             "headers": headers,
         }))
+    }
+
+    async fn send_network(
+        &self,
+        builder: reqwest::RequestBuilder,
+        cancellation: &CancellationToken,
+        recorder: Option<&CallRecorder>,
+    ) -> Result<reqwest::Response> {
+        let (client, request) = builder.build_split();
+        let mut request = request?;
+        if let Some(guard) = &self.upload_guard {
+            guard.prepare_request(&mut request)?;
+        }
+        if let Some(recorder) = recorder {
+            recorder.mark_request_sent().await;
+        }
+        tokio::select! {
+            _ = cancellation.cancelled() => Err(Error::Cancelled),
+            response = client.execute(request) => response.map_err(crate::egress::request_error),
+        }
     }
 
     async fn stream_read(&self, params: serde_json::Value) -> Result<serde_json::Value> {
@@ -797,6 +815,7 @@ mod tests {
             plugin_id: "test".into(),
             network_hosts: Arc::new(HashSet::from(["example.com".into()])),
             store,
+            upload_guard: None,
             invocations,
             streams: Arc::new(Mutex::new(HashMap::new())),
         }

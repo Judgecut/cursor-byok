@@ -1,0 +1,110 @@
+@use "../../styles/typography" as type;
+
+.page, .table
+{
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+
+.page { height: 100%; }
+.table { flex: 1; overflow: hidden; gap: 0; }
+.list { min-height: 0; flex: 1; }
+
+.row
+{
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.9fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, .62fr);
+  align-items: center;
+  width: 100%;
+  gap: 7px;
+  padding: 8px 12px;
+  text-align: start;
+  font-size: type.$font-size-xs;
+  overflow-wrap: anywhere;
+}
+
+.header
+{
+  font-weight: 600;
+  border-bottom: 1px solid var(--oa-card-border);
+}
+
+.entry
+{
+  min-height: 50px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--oa-card-border);
+  &:hover, &:focus-visible { background: var(--vscode-list-hoverBackground); }
+}
+
+.target
+{
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+
+.rowTraffic
+{
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.target strong, .target .secondary
+{
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coverage, .hostFilter, .callLinks
+{
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+
+.coverage { font-size: type.$font-size-xs; }
+.coverage:has(details[open]) { flex: 0 1 auto; min-height: 0; }
+.coverage summary { cursor: pointer; }
+.coverage ul { margin: 4px 0; padding-inline-start: 20px; }
+.hostFilter { gap: 4px; }
+.host { width: 128px; }
+.secondary { color: var(--vscode-descriptionForeground); }
+.warning { color: var(--vscode-editorWarning-foreground, var(--vscode-descriptionForeground)); }
+.error { color: var(--vscode-errorForeground); }
+.empty { padding: 18px; color: var(--vscode-descriptionForeground); text-align: center; }
+.detailCard { padding: 12px 14px; }
+.detailCard h2 { margin: 0 0 8px; font-size: type.$font-size-base; }
+
+.fields
+{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.fields dt { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
+.fields dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+
+.uploadBlocks
+{
+  max-height: 9rem;
+  flex-shrink: 0;
+  overflow: auto;
+  border: 1px solid var(--oa-card-border);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: type.$font-size-xs;
+
+  summary { cursor: pointer; font-weight: 600; }
+  div { padding-block-start: 4px; overflow-wrap: anywhere; }
+}

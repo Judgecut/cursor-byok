@@ -95,7 +95,8 @@ impl Provider for ProviderRouter {
                     }
                     routed.request.model.extra_params = extra_params;
                     routed.request.model.model_id = model.model_id.clone();
-                    let recorder = start_recorder(&store, &routed, &model.model_hash, &model.display_name, provider_type, &request_url, &model.model_id).await?;
+                    let recorder = start_recorder(&store, &routed, &model.model_hash, &model.display_name, provider_type, &request_url, &model.model_id).await?
+                        .with_upload_guard(clients.upload_guard());
                     let guard = recorder.cancel_on_drop();
                     let config = ProviderConfig {
                         kind: provider_kind(provider_type),

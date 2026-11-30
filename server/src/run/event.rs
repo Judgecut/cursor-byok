@@ -10,6 +10,10 @@ use crate::model::{CheckpointId, ToolCall, ToolRoundId, Usage};
 pub enum RunFailure {
     Protocol(String),
     Provider(String),
+    Egress {
+        status: axum::http::StatusCode,
+        reason: &'static str,
+    },
     Store(String),
     Client(String),
 }
@@ -19,6 +23,7 @@ impl RunFailure {
         match self {
             Self::Protocol(_) => "protocol",
             Self::Provider(_) => "provider",
+            Self::Egress { .. } => "outbound_policy",
             Self::Store(_) => "store",
             Self::Client(_) => "client",
         }
@@ -31,6 +36,7 @@ impl From<crate::Error> for RunFailure {
         match error {
             Error::Protocol(message) | Error::Config(message) => Self::Protocol(message),
             Error::Provider(message) => Self::Provider(message),
+            Error::Egress { status, reason } => Self::Egress { status, reason },
             error @ Error::Upstream { .. } => Self::Provider(error.to_string()),
             Error::Store(message) => Self::Store(message),
             Error::Cancelled => Self::Client("run was cancelled".into()),

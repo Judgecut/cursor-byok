@@ -16,6 +16,28 @@
   flex: 0 0 auto;
 }
 
+.quickActions
+{
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 5px;
+}
+
+.restartCursor
+{
+  color: var(--oa-accent);
+  background: var(--oa-accent-selection);
+  border-color: color-mix(in srgb, var(--oa-accent) 34%, var(--vscode-sideBar-border));
+  font-size: type.$font-size-xs;
+
+  &:hover:not(:disabled)
+  {
+    background: color-mix(in srgb, var(--oa-accent) 18%, var(--vscode-input-background));
+    border-color: var(--oa-accent);
+  }
+}
+
 .segmentGroup {
   display: inline-flex;
   align-items: center;

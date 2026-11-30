@@ -133,7 +133,7 @@ pub async fn add(
     let _guard = service.inner.lock.lock().await;
     let store = &service.inner.store;
 
-    if sync::replay(&upstream, &parts.headers, store).await? {
+    if sync::replay(&upstream, &parts, store).await? {
         match proxy::forward_buffered(&upstream, Request::from_parts(parts, Body::from(body))).await
         {
             Ok(response) if response.status.is_success() => {
@@ -185,7 +185,7 @@ pub async fn list(
     let store = &service.inner.store;
     let git_origin = message.git_origin.unwrap_or_default();
 
-    if sync::replay(&upstream, &parts.headers, store).await? {
+    if sync::replay(&upstream, &parts, store).await? {
         match proxy::forward_buffered(&upstream, Request::from_parts(parts, Body::from(body))).await
         {
             Ok(response) if response.status.is_success() => {
@@ -242,7 +242,7 @@ pub async fn update(
     let _guard = service.inner.lock.lock().await;
     let store = &service.inner.store;
 
-    if sync::replay(&upstream, &parts.headers, store).await? {
+    if sync::replay(&upstream, &parts, store).await? {
         match proxy::forward_buffered(&upstream, Request::from_parts(parts, Body::from(body))).await
         {
             Ok(response) if response.status.is_success() => {
@@ -298,7 +298,7 @@ pub async fn remove(
     let _guard = service.inner.lock.lock().await;
     let store = &service.inner.store;
 
-    if sync::replay(&upstream, &parts.headers, store).await? {
+    if sync::replay(&upstream, &parts, store).await? {
         match proxy::forward_buffered(&upstream, Request::from_parts(parts, Body::from(body))).await
         {
             Ok(response) if response.status.is_success() => {

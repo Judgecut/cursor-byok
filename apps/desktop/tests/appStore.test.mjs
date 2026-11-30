@@ -84,6 +84,7 @@ async function setup()
       getLocalePreference: () => locale,
     },
     "../api": { api, DEFAULT_CALLS_REFRESH_INTERVAL_SECONDS: 5, MIN_CALLS_REFRESH_INTERVAL_SECONDS: 5, MAX_CALLS_REFRESH_INTERVAL_SECONDS: 60 },
+    "../native/appLifecycle": { restartCursor: async () => {} },
     "../theme/theme": {
       applyTheme: (value) =>
       {

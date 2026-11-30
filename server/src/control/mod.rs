@@ -1,6 +1,7 @@
 //! Exposes the local control API.
 mod ads;
 mod calls;
+mod cursor_requests;
 mod harness;
 mod models;
 mod overview;
@@ -167,6 +168,8 @@ pub fn api_router(service: ControlService) -> Router {
         )
         .route("/__byok-api__/api/llm-calls", get(calls::list))
         .route("/__byok-api__/api/llm-calls/{call_id}", get(calls::detail))
+        .route("/__byok-api__/api/cursor-request-logs", get(cursor_requests::list))
+        .route("/__byok-api__/api/cursor-request-logs/{id}", get(cursor_requests::detail))
         .route("/__byok-api__/api/plugins", get(plugins::list))
         .route(
             "/__byok-api__/api/plugins/runtime",
@@ -233,6 +236,10 @@ pub fn api_router(service: ControlService) -> Router {
         .route(
             "/__byok-api__/api/settings/proxy",
             get(settings::get_proxy).put(settings::update_proxy),
+        )
+        .route(
+            "/__byok-api__/api/settings/upload-limits",
+            get(settings::get_upload_limits).put(settings::update_upload_limits),
         )
         .route(
             "/__byok-api__/api/settings/tab",
