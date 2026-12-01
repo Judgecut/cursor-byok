@@ -35,12 +35,7 @@ pub async fn restart_cursor() -> std::result::Result<(), CursorRestartError> {
         .await
         .map_err(|_| CursorRestartError::Failed)?
     {
-        let mut close = Command::new("taskkill");
-        hide_console(&mut close);
-        // Use the editor's regular close flow so it can prompt about unsaved work.
-        close
-            .args(["/IM", "Cursor.exe"])
-            .output()
+        kill_windows_cursor()
             .await
             .map_err(|_| CursorRestartError::Failed)?;
         tokio::time::timeout(std::time::Duration::from_secs(25), async {
@@ -175,13 +170,18 @@ async fn terminate_platform_cursor() -> Result<()> {
     if !windows_cursor_running().await? {
         return Ok(());
     }
+    kill_windows_cursor().await
+}
+
+#[cfg(target_os = "windows")]
+async fn kill_windows_cursor() -> Result<()> {
     let mut kill = Command::new("taskkill");
     hide_console(&mut kill);
     let terminated = kill
         .args(["/F", "/T", "/IM", "Cursor.exe"])
         .status()
         .await?;
-    if terminated.success() {
+    if terminated.success() || !windows_cursor_running().await? {
         Ok(())
     } else {
         Err(Error::Config(

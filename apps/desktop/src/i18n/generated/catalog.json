@@ -10665,6 +10665,18 @@
         }
       ]
     },
+    "d3046cc14214a17a": {
+      "source": "Cursor 进程仍在运行，重启未完成。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "shared/native/appLifecycle.ts",
+          "line": 29,
+          "column": 45
+        }
+      ]
+    },
     "d3293f41b74bd20d": {
       "source": "查询时段存在日志缺口",
       "kind": "text",
@@ -12932,18 +12944,6 @@
           "file": "features/settings/ModelPricingCard.tsx",
           "line": 92,
           "column": 14
-        }
-      ]
-    },
-    "fe02ace485e543f6": {
-      "source": "Cursor 尚未退出，请先处理保存提示，再重试。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "shared/native/appLifecycle.ts",
-          "line": 29,
-          "column": 45
         }
       ]
     },

@@ -26,7 +26,7 @@ export async function restartCursor(): Promise<void>
     switch (cause)
     {
       case "not_found": throw new Error(t("未找到 Cursor，请确认已安装或已将安装目录加入 PATH。"));
-      case "still_running": throw new Error(t("Cursor 尚未退出，请先处理保存提示，再重试。"));
+      case "still_running": throw new Error(t("Cursor 进程仍在运行，重启未完成。"));
       case "busy": throw new Error(t("Cursor 正在重启。"));
       default: throw new Error(t("启动或重启 Cursor 失败。"));
     }
