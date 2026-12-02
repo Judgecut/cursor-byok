@@ -751,7 +751,33 @@ function listCalls(params: URLSearchParams): CallListResult {
   };
 }
 
-function aggregateCallStats(matchingCalls: LlmCall[]): Omit<OverviewMetrics, "speed"> & { speed: SpeedAggregate } {
+function cacheReportingSupplierKeys(sourceCalls: LlmCall[]): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const call of sourceCalls) {
+    if (
+      call.supplier_key != null
+      && ((call.cache_read_tokens ?? 0) > 0 || (call.cache_write_tokens ?? 0) > 0)
+    ) {
+      keys.add(`${call.supplier_key}\0${call.request_type}`);
+    }
+  }
+  return keys;
+}
+
+function isCacheReportedCall(call: LlmCall, reportingSuppliers: ReadonlySet<string>): boolean {
+  return call.cache_read_tokens != null
+    || call.cache_write_tokens != null
+    || (
+      call.cost_basis !== "assumed_cache"
+      && call.supplier_key != null
+      && reportingSuppliers.has(`${call.supplier_key}\0${call.request_type}`)
+    );
+}
+
+function aggregateCallStats(
+  matchingCalls: LlmCall[],
+  reportingSuppliers: ReadonlySet<string>,
+): Omit<OverviewMetrics, "speed"> & { speed: SpeedAggregate } {
   let llmCalls = 0;
   let successfulCalls = 0;
   let failedCalls = 0;
@@ -784,7 +810,7 @@ function aggregateCallStats(matchingCalls: LlmCall[]): Omit<OverviewMetrics, "sp
     outputTokens += call.output_tokens ?? 0;
 
     if (call.input_tokens != null) {
-      if (call.cache_read_tokens != null || call.cache_write_tokens != null) {
+      if (isCacheReportedCall(call, reportingSuppliers)) {
         reportedCacheInputTokens += billedIn;
       } else {
         unreportedCacheCalls += 1;
@@ -846,7 +872,8 @@ function createOverview(params: URLSearchParams): Overview {
   const supplierKeys = parseJsonStringSet(params.get("supplier_keys"));
 
   const matchingCalls = filterDemoCalls(startMs, endMs, supplierIds, supplierKeys);
-  const metrics = aggregateCallStats(matchingCalls);
+  const reportingSuppliers = cacheReportingSupplierKeys(calls);
+  const metrics = aggregateCallStats(matchingCalls, reportingSuppliers);
 
   const rangeEnd = endMs ?? DEMO_NOW;
   const rangeStart = startMs ?? (rangeEnd - 30 * DAY_MS);
@@ -892,7 +919,7 @@ function createOverview(params: URLSearchParams): Overview {
     bucket.cache_read_tokens += call.cache_read_tokens ?? 0;
     bucket.cache_write_tokens += call.cache_write_tokens ?? 0;
     bucket.output_tokens += call.output_tokens ?? 0;
-    if (call.input_tokens != null && call.cache_read_tokens == null && call.cache_write_tokens == null) {
+    if (call.input_tokens != null && !isCacheReportedCall(call, reportingSuppliers)) {
       bucket.unreported_cache_calls += 1;
     }
     const nano = bucketNano.get(bucketStart) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, assumedCache: 0 };
@@ -992,7 +1019,7 @@ function createOverview(params: URLSearchParams): Overview {
   }
   const suppliers: OverviewSupplierBreakdown[] = [...callsBySupplier.entries()]
     .map(([supplierId, supplierCalls]) => {
-      const stats = aggregateCallStats(supplierCalls);
+      const stats = aggregateCallStats(supplierCalls, reportingSuppliers);
       const meta = supplierMeta.get(supplierId);
       const pricingSources = [...new Set(supplierCalls.map((c) => c.pricing_source).filter((s): s is PricingSource => s != null))];
       const sample = supplierCalls[0];
@@ -1021,7 +1048,7 @@ function createOverview(params: URLSearchParams): Overview {
   }
   const modelSummaries: OverviewModelSummary[] = [...callsByModel.entries()]
     .map(([modelId, modelCalls]) => {
-      const stats = aggregateCallStats(modelCalls);
+      const stats = aggregateCallStats(modelCalls, reportingSuppliers);
       const pricingSources = [...new Set(modelCalls.map((c) => c.pricing_source).filter((s): s is PricingSource => s != null))];
       return {
         model_id: modelId,

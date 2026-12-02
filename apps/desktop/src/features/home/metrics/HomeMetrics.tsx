@@ -146,35 +146,31 @@ export function HomeMetrics({
     </section>;
   }
 
-  const defaultCacheHitRate = calculateRate(data.cacheReadTokens, data.cacheReadTokens + data.reportedCacheInputTokens);
-  const cacheReuseRate = calculateRate(
-    data.cacheReadTokens,
-    data.cacheReadTokens + data.cacheWriteTokens + data.reportedCacheInputTokens,
-  );
-  const allUsageUnreported = data.unreportedCacheCalls > 0
-    && data.reportedCacheInputTokens === 0
-    && data.cacheReadTokens === 0
-    && data.cacheWriteTokens === 0;
+  const reportedPromptTokens = data.cacheReadTokens + data.cacheWriteTokens + data.reportedCacheInputTokens;
+  const cacheHitRate = calculateRate(data.cacheReadTokens, reportedPromptTokens);
+  const allUsageUnreported = data.unreportedCacheCalls > 0 && reportedPromptTokens === 0;
   const successfulCallRate = calculateRate(data.successfulCalls, data.llmCalls);
   const cacheCost = addUsdStrings(data.cacheReadCost, data.cacheWriteCost);
   const conversionNote = formatConversionNote(currency, exchangeRate);
 
-  const cacheHitPrimary = allUsageUnreported ? t("未上报") : formatRate(defaultCacheHitRate);
+  const cacheHitPrimary = allUsageUnreported ? t("未上报") : formatRate(cacheHitRate);
   const cacheHitSecondary = allUsageUnreported
     ? t("{count} 次调用未上报缓存明细", { count: formatCompactInteger(data.unreportedCacheCalls) })
-    : defaultCacheHitRate === null
-      ? t("计入缓存创建 暂无数据")
+    : cacheHitRate === null
+      ? t("暂无数据")
       : data.unreportedCacheCalls > 0
         ? t("另有 {count} 次未上报缓存", { count: formatCompactInteger(data.unreportedCacheCalls) })
-        : t("计入缓存创建 {rate}", { rate: formatRate(cacheReuseRate) });
+        : t("缓存读 {read} / 提示词 {prompt}", {
+            read: formatCompactInteger(data.cacheReadTokens),
+            prompt: formatCompactInteger(reportedPromptTokens),
+          });
 
   const cacheTooltipLines = [
     t("当前：{rate}", { rate: cacheHitPrimary }),
-    t("公式：缓存读取 /（缓存读取 + 已上报缓存调用的非缓存输入）；仅统计明确上报缓存字段的调用。"),
-    t("默认 {defaultRate} / 计入创建 {reuseRate}", {
-      defaultRate: formatRate(defaultCacheHitRate),
-      reuseRate: formatRate(cacheReuseRate),
-    }),
+    t("公式：缓存读取 /（缓存读取 + 缓存写入 + 已上报缓存调用的非缓存输入）；缓存写入计为未命中。"),
+    t("缓存读取：{tokens}", { tokens: formatMetricValue(data.cacheReadTokens) }),
+    t("缓存写入：{tokens}", { tokens: formatMetricValue(data.cacheWriteTokens) }),
+    t("非缓存输入（已上报）：{tokens}", { tokens: formatMetricValue(data.reportedCacheInputTokens) }),
   ];
   if (data.unreportedCacheCalls > 0) {
     cacheTooltipLines.push(t("未上报缓存调用：{count} 次（不计入真实命中率分母）", {
@@ -343,7 +339,7 @@ export function HomeMetrics({
         <div className={styles.value}>
           <RollingNumber
             value={cacheHitPrimary}
-            numericValue={allUsageUnreported ? null : defaultCacheHitRate}
+            numericValue={allUsageUnreported ? null : cacheHitRate}
             animate={animate}
             resetKey={resetKey}
             polarity="higher-better"

@@ -15,6 +15,7 @@ import {
   averageCostTitle,
   breakdownCacheTitle,
   breakdownCostTitle,
+  breakdownInputTitle,
   cacheHitRateText,
   nextBreakdownSort,
   PricingSourceBadges,
@@ -24,6 +25,7 @@ import {
   successRateText,
   tokenShareInfo,
   totalTokensTooltip,
+  uncachedInputTokens,
   useBreakdownHighlights,
   type BreakdownSort,
   type BreakdownSortKey,
@@ -231,8 +233,8 @@ export function HomeSupplierBreakdown({
               >
                 {successRateText(supplier)}
               </td>
-              <td className={styles.monoNum} title={formatInteger(supplier.input_tokens)}>
-                {formatCompactInteger(supplier.input_tokens)}
+              <td className={styles.monoNum} title={breakdownInputTitle(supplier)}>
+                {formatCompactInteger(uncachedInputTokens(supplier))}
               </td>
               <td className={styles.monoNum} title={breakdownCacheTitle(supplier)}>
                 {cacheHitRateText(supplier)}

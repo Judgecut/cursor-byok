@@ -25,7 +25,7 @@ export type MetricChanges =
 
 function computeCacheHitRatePercent(metrics: Overview["metrics"]): number | null
 {
-  const denominator = metrics.cache_read_tokens + metrics.reported_cache_input_tokens;
+  const denominator = metrics.cache_read_tokens + metrics.cache_write_tokens + metrics.reported_cache_input_tokens;
   return denominator > 0 ? (metrics.cache_read_tokens / denominator) * 100 : null;
 }
 

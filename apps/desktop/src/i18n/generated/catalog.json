@@ -21,7 +21,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 196,
+          "line": 192,
           "column": 5
         }
       ]
@@ -172,7 +172,7 @@
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 84,
+          "line": 86,
           "column": 48
         },
         {
@@ -324,7 +324,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 328,
+          "line": 344,
           "column": 16
         }
       ]
@@ -338,7 +338,7 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 67,
+          "line": 69,
           "column": 38
         }
       ]
@@ -372,17 +372,17 @@
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 402,
+          "line": 398,
           "column": 38
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 104,
+          "line": 106,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 114,
+          "line": 116,
           "column": 18
         }
       ]
@@ -424,12 +424,22 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 176,
+          "line": 177,
           "column": 5
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 218,
+          "line": 198,
+          "column": 5
+        },
+        {
+          "file": "features/home/breakdown/breakdownShared.tsx",
+          "line": 233,
+          "column": 5
+        },
+        {
+          "file": "features/home/metrics/HomeMetrics.tsx",
+          "line": 172,
           "column": 5
         }
       ]
@@ -443,7 +453,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 228,
+          "line": 224,
           "column": 5
         }
       ]
@@ -457,7 +467,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 334,
+          "line": 350,
           "column": 16
         }
       ]
@@ -476,6 +486,25 @@
           "file": "features/home/overview/OverviewTabs.tsx",
           "line": 83,
           "column": 13
+        }
+      ]
+    },
+    "0849fffec93a2d30": {
+      "source": "非缓存输入（已上报）：{tokens}",
+      "kind": "template",
+      "placeholders": [
+        "tokens"
+      ],
+      "refs": [
+        {
+          "file": "features/home/breakdown/breakdownShared.tsx",
+          "line": 234,
+          "column": 5
+        },
+        {
+          "file": "features/home/metrics/HomeMetrics.tsx",
+          "line": 173,
+          "column": 5
         }
       ]
     },
@@ -549,7 +578,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 71,
+          "line": 72,
           "column": 8
         }
       ]
@@ -925,20 +954,6 @@
         }
       ]
     },
-    "122ca01033b87d45": {
-      "source": "计入缓存创建 {rate}",
-      "kind": "template",
-      "placeholders": [
-        "rate"
-      ],
-      "refs": [
-        {
-          "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 169,
-          "column": 11
-        }
-      ]
-    },
     "124be3f86f197802": {
       "source": "Token 消耗",
       "kind": "text",
@@ -951,7 +966,7 @@
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 421,
+          "line": 417,
           "column": 38
         }
       ]
@@ -1050,17 +1065,17 @@
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 341,
+          "line": 337,
           "column": 38
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 131,
+          "line": 133,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 141,
+          "line": 143,
           "column": 18
         }
       ]
@@ -1177,7 +1192,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 195,
+          "line": 191,
           "column": 5
         }
       ]
@@ -1253,7 +1268,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 282,
+          "line": 278,
           "column": 9
         }
       ]
@@ -1438,7 +1453,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 226,
+          "line": 222,
           "column": 5
         }
       ]
@@ -1477,18 +1492,6 @@
         }
       ]
     },
-    "1cdde778cfe6a130": {
-      "source": "公式：缓存读取 /（缓存读取 + 非缓存输入）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 202,
-          "column": 5
-        }
-      ]
-    },
     "1ce7cd1823ef0314": {
       "source": "按生成速度排序，无样本的行排在最后",
       "kind": "text",
@@ -1496,12 +1499,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 91,
+          "line": 93,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 101,
+          "line": 103,
           "column": 24
         }
       ]
@@ -1609,7 +1612,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 310,
+          "line": 326,
           "column": 11
         }
       ]
@@ -1677,12 +1680,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 130,
+          "line": 132,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 140,
+          "line": 142,
           "column": 18
         },
         {
@@ -1965,7 +1968,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 217,
+          "line": 213,
           "column": 5
         }
       ]
@@ -1996,7 +1999,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 248,
+          "line": 244,
           "column": 5
         }
       ]
@@ -2027,7 +2030,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 69,
+          "line": 70,
           "column": 14
         }
       ]
@@ -2065,7 +2068,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 226,
+          "line": 242,
           "column": 16
         }
       ]
@@ -2089,7 +2092,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 193,
+          "line": 189,
           "column": 5
         }
       ]
@@ -2288,7 +2291,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 172,
+          "line": 169,
           "column": 5
         }
       ]
@@ -2355,7 +2358,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 177,
+          "line": 178,
           "column": 5
         }
       ]
@@ -2560,18 +2563,6 @@
         }
       ]
     },
-    "322dd109c88c1960": {
-      "source": "计入缓存创建 暂无数据",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 166,
-          "column": 9
-        }
-      ]
-    },
     "325113506c05cc4c": {
       "source": "仅填需要覆盖的字段（单位：美元 / 百万 Token）。输入 0 表示免费；留空将使用绑定公开目录的单价。",
       "kind": "text",
@@ -2630,7 +2621,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 185,
+          "line": 181,
           "column": 28
         }
       ]
@@ -2672,7 +2663,7 @@
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 162,
+          "line": 156,
           "column": 48
         }
       ]
@@ -2741,7 +2732,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 249,
+          "line": 245,
           "column": 5
         }
       ]
@@ -2755,7 +2746,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 206,
+          "line": 202,
           "column": 7
         }
       ]
@@ -2865,7 +2856,7 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 57,
+          "line": 59,
           "column": 38
         }
       ]
@@ -2880,27 +2871,27 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 375,
+          "line": 371,
           "column": 44
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 198,
+          "line": 200,
           "column": 24
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 210,
+          "line": 212,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 215,
+          "line": 217,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 227,
+          "line": 229,
           "column": 24
         }
       ]
@@ -3095,7 +3086,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 214,
+          "line": 210,
           "column": 7
         }
       ]
@@ -3599,7 +3590,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 198,
+          "line": 194,
           "column": 5
         }
       ]
@@ -3635,12 +3626,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 126,
+          "line": 128,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 136,
+          "line": 138,
           "column": 18
         }
       ]
@@ -3830,6 +3821,11 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 127,
           "column": 11
+        },
+        {
+          "file": "features/home/metrics/HomeMetrics.tsx",
+          "line": 160,
+          "column": 9
         },
         {
           "file": "shared/ui/DataTable.tsx",
@@ -4211,7 +4207,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 180,
+          "line": 176,
           "column": 28
         }
       ]
@@ -4280,7 +4276,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 168,
+          "line": 162,
           "column": 11
         }
       ]
@@ -4434,7 +4430,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 166,
+          "line": 167,
           "column": 5
         }
       ]
@@ -4499,7 +4495,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 58,
+          "line": 59,
           "column": 35
         },
         {
@@ -4553,12 +4549,12 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 209,
+          "line": 224,
           "column": 18
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 234,
+          "line": 250,
           "column": 16
         }
       ]
@@ -4608,7 +4604,7 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 157,
+          "line": 159,
           "column": 24
         }
       ]
@@ -4666,7 +4662,7 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 81,
+          "line": 83,
           "column": 51
         }
       ]
@@ -4745,7 +4741,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 230,
+          "line": 226,
           "column": 5
         }
       ]
@@ -4965,12 +4961,12 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 321,
+          "line": 337,
           "column": 5
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 271,
+          "line": 267,
           "column": 29
         }
       ]
@@ -5059,7 +5055,19 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 197,
+          "line": 193,
+          "column": 5
+        }
+      ]
+    },
+    "61ba4b4bd354641b": {
+      "source": "公式：缓存读取 /（缓存读取 + 缓存写入 + 已上报缓存调用的非缓存输入）；缓存写入计为未命中。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/metrics/HomeMetrics.tsx",
+          "line": 170,
           "column": 5
         }
       ]
@@ -5085,12 +5093,17 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 175,
+          "line": 176,
           "column": 5
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 217,
+          "line": 232,
+          "column": 5
+        },
+        {
+          "file": "features/home/metrics/HomeMetrics.tsx",
+          "line": 171,
           "column": 5
         }
       ]
@@ -5116,7 +5129,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 205,
+          "line": 220,
           "column": 16
         }
       ]
@@ -5289,7 +5302,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 985,
+          "line": 987,
           "column": 43
         }
       ]
@@ -5348,12 +5361,12 @@
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 115,
+          "line": 117,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 125,
+          "line": 127,
           "column": 18
         }
       ]
@@ -5408,7 +5421,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 435,
+          "line": 431,
           "column": 44
         }
       ]
@@ -5468,7 +5481,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 209,
+          "line": 205,
           "column": 5
         }
       ]
@@ -5543,17 +5556,17 @@
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 383,
+          "line": 379,
           "column": 38
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 93,
+          "line": 95,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 103,
+          "line": 105,
           "column": 18
         }
       ]
@@ -5653,7 +5666,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 205,
+          "line": 201,
           "column": 7
         }
       ]
@@ -5778,7 +5791,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 236,
+          "line": 232,
           "column": 29
         }
       ]
@@ -5819,6 +5832,18 @@
         }
       ]
     },
+    "6fc67b6ff00bc0bf": {
+      "source": "公式：缓存读取 /（缓存读取 + 缓存写入 + 已上报缓存调用的非缓存输入）",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/breakdown/breakdownShared.tsx",
+          "line": 217,
+          "column": 5
+        }
+      ]
+    },
     "7005693f4f050bce": {
       "source": "缓存读写 {cost}",
       "kind": "template",
@@ -5828,7 +5853,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 288,
+          "line": 284,
           "column": 11
         }
       ]
@@ -5879,7 +5904,7 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 64,
+          "line": 66,
           "column": 37
         }
       ]
@@ -5932,7 +5957,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 309,
+          "line": 325,
           "column": 11
         }
       ]
@@ -5971,7 +5996,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 284,
+          "line": 280,
           "column": 11
         }
       ]
@@ -6061,7 +6086,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 980,
+          "line": 982,
           "column": 43
         }
       ]
@@ -6078,7 +6103,7 @@
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 338,
+          "line": 334,
           "column": 55
         }
       ]
@@ -6134,12 +6159,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 80,
+          "line": 82,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 90,
+          "line": 92,
           "column": 24
         }
       ]
@@ -6430,7 +6455,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 894,
+          "line": 896,
           "column": 21
         }
       ]
@@ -6456,7 +6481,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 218,
+          "line": 214,
           "column": 5
         }
       ]
@@ -6537,12 +6562,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 113,
+          "line": 115,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 123,
+          "line": 125,
           "column": 24
         }
       ]
@@ -6582,7 +6607,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 253,
+          "line": 249,
           "column": 5
         }
       ]
@@ -6594,7 +6619,7 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 74,
+          "line": 76,
           "column": 38
         }
       ]
@@ -6780,12 +6805,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 205,
+          "line": 207,
           "column": 20
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 222,
+          "line": 224,
           "column": 20
         }
       ]
@@ -7167,7 +7192,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 229,
+          "line": 245,
           "column": 16
         }
       ]
@@ -7468,7 +7493,7 @@
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 59,
+          "line": 60,
           "column": 36
         },
         {
@@ -7518,7 +7543,7 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 64,
+          "line": 66,
           "column": 20
         }
       ]
@@ -7547,12 +7572,12 @@
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 82,
+          "line": 84,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 92,
+          "line": 94,
           "column": 18
         }
       ]
@@ -7660,7 +7685,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 246,
+          "line": 242,
           "column": 5
         }
       ]
@@ -7877,7 +7902,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 266,
+          "line": 262,
           "column": 27
         }
       ]
@@ -7891,6 +7916,20 @@
           "file": "features/home/RestartCursorButton.tsx",
           "line": 37,
           "column": 19
+        }
+      ]
+    },
+    "9d9da8b2316f723d": {
+      "source": "普通输入：{tokens}",
+      "kind": "template",
+      "placeholders": [
+        "tokens"
+      ],
+      "refs": [
+        {
+          "file": "features/home/breakdown/breakdownShared.tsx",
+          "line": 197,
+          "column": 5
         }
       ]
     },
@@ -8148,12 +8187,12 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 324,
+          "line": 340,
           "column": 5
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 250,
+          "line": 246,
           "column": 5
         }
       ]
@@ -8418,12 +8457,12 @@
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 341,
+          "line": 357,
           "column": 7
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 357,
+          "line": 373,
           "column": 20
         },
         {
@@ -8433,12 +8472,12 @@
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 274,
+          "line": 270,
           "column": 7
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 335,
+          "line": 331,
           "column": 77
         }
       ]
@@ -8466,7 +8505,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 201,
+          "line": 216,
           "column": 5
         }
       ]
@@ -8675,12 +8714,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 139,
+          "line": 141,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 149,
+          "line": 151,
           "column": 24
         }
       ]
@@ -8740,7 +8779,7 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 173,
+          "line": 175,
           "column": 24
         }
       ]
@@ -8867,12 +8906,12 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 325,
+          "line": 341,
           "column": 5
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 251,
+          "line": 247,
           "column": 5
         }
       ]
@@ -8981,7 +9020,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 269,
+          "line": 265,
           "column": 27
         }
       ]
@@ -9043,7 +9082,7 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 171,
+          "line": 173,
           "column": 74
         },
         {
@@ -9077,7 +9116,7 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 71,
+          "line": 73,
           "column": 51
         }
       ]
@@ -9113,6 +9152,21 @@
           "file": "features/settings/UploadLimitsSettingsCard.tsx",
           "line": 56,
           "column": 15
+        }
+      ]
+    },
+    "b13ffa29ad893853": {
+      "source": "缓存读 {read} / 提示词 {prompt}",
+      "kind": "template",
+      "placeholders": [
+        "read",
+        "prompt"
+      ],
+      "refs": [
+        {
+          "file": "features/home/metrics/HomeMetrics.tsx",
+          "line": 163,
+          "column": 11
         }
       ]
     },
@@ -9161,7 +9215,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 173,
+          "line": 174,
           "column": 9
         }
       ]
@@ -9175,7 +9229,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 231,
+          "line": 227,
           "column": 5
         }
       ]
@@ -9296,7 +9350,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 227,
+          "line": 223,
           "column": 5
         }
       ]
@@ -9399,12 +9453,12 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 174,
+          "line": 175,
           "column": 5
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 229,
+          "line": 225,
           "column": 5
         }
       ]
@@ -9431,7 +9485,7 @@
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 60,
+          "line": 61,
           "column": 10
         },
         {
@@ -9622,6 +9676,20 @@
         }
       ]
     },
+    "bacf607434ce8e72": {
+      "source": "未命中输入：{tokens}",
+      "kind": "template",
+      "placeholders": [
+        "tokens"
+      ],
+      "refs": [
+        {
+          "file": "features/home/breakdown/breakdownShared.tsx",
+          "line": 196,
+          "column": 5
+        }
+      ]
+    },
     "baff6c144180b185": {
       "source": "连通性测试完成：成功 {successful}，失败 {failed}",
       "kind": "template",
@@ -9692,7 +9760,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 256,
+          "line": 252,
           "column": 27
         }
       ]
@@ -9987,12 +10055,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 124,
+          "line": 126,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 134,
+          "line": 136,
           "column": 24
         }
       ]
@@ -10074,12 +10142,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 102,
+          "line": 104,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 112,
+          "line": 114,
           "column": 24
         }
       ]
@@ -10150,7 +10218,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 263,
+          "line": 259,
           "column": 27
         }
       ]
@@ -10282,7 +10350,7 @@
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 74,
+          "line": 76,
           "column": 48
         },
         {
@@ -10581,7 +10649,7 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 74,
+          "line": 76,
           "column": 20
         }
       ]
@@ -10605,7 +10673,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 220,
+          "line": 216,
           "column": 5
         }
       ]
@@ -10619,7 +10687,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 323,
+          "line": 339,
           "column": 5
         }
       ]
@@ -11116,17 +11184,17 @@
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 440,
+          "line": 436,
           "column": 38
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 141,
+          "line": 143,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 151,
+          "line": 153,
           "column": 18
         }
       ]
@@ -11201,7 +11269,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 224,
+          "line": 220,
           "column": 5
         }
       ]
@@ -11398,7 +11466,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 215,
+          "line": 211,
           "column": 7
         }
       ]
@@ -11513,18 +11581,6 @@
         }
       ]
     },
-    "e2a221fd2315a973": {
-      "source": "公式：缓存读取 /（缓存读取 + 已上报缓存调用的非缓存输入）；仅统计明确上报缓存字段的调用。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 173,
-          "column": 5
-        }
-      ]
-    },
     "e2e2e49244b872b3": {
       "source": "热力",
       "kind": "text",
@@ -11599,7 +11655,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 164,
+          "line": 158,
           "column": 7
         }
       ]
@@ -11640,7 +11696,7 @@
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 360,
+          "line": 356,
           "column": 38
         }
       ]
@@ -11702,7 +11758,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 219,
+          "line": 215,
           "column": 5
         }
       ]
@@ -12340,12 +12396,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 133,
+          "line": 135,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 143,
+          "line": 145,
           "column": 18
         }
       ]
@@ -12548,7 +12604,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 168,
+          "line": 169,
           "column": 9
         }
       ]
@@ -12638,7 +12694,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 239,
+          "line": 235,
           "column": 29
         }
       ]
@@ -12715,12 +12771,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 132,
+          "line": 134,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 142,
+          "line": 144,
           "column": 18
         },
         {
@@ -12778,21 +12834,6 @@
           "file": "features/plugins/PluginManagementPage.tsx",
           "line": 307,
           "column": 29
-        }
-      ]
-    },
-    "fc3947ebe6b2177b": {
-      "source": "默认 {defaultRate} / 计入创建 {reuseRate}",
-      "kind": "template",
-      "placeholders": [
-        "defaultRate",
-        "reuseRate"
-      ],
-      "refs": [
-        {
-          "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 174,
-          "column": 5
         }
       ]
     },
@@ -12866,7 +12907,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 233,
+          "line": 229,
           "column": 5
         }
       ]
@@ -12892,7 +12933,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 322,
+          "line": 338,
           "column": 5
         }
       ]
@@ -12971,7 +13012,7 @@
       "refs": [
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
-          "line": 280,
+          "line": 276,
           "column": 7
         }
       ]

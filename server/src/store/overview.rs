@@ -65,12 +65,13 @@ impl Store {
         let supplier_group_expr = groups.expr();
 
         let summary_row = sqlx::query(&format!(
-            "SELECT
+            "{cache_cte}
+             SELECT
                 COUNT(*) AS llm_calls,
                 COALESCE(SUM(status = 'completed'), 0) AS successful_calls,
                 COALESCE(SUM(status != 'completed'), 0) AS failed_calls,
                 COALESCE(SUM({fresh_input}), 0) AS input_tokens,
-                COALESCE(SUM(CASE WHEN cache_read_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL THEN {fresh_input} ELSE 0 END), 0) AS reported_cache_input_tokens,
+                COALESCE(SUM(CASE WHEN {cache_reported} THEN {fresh_input} ELSE 0 END), 0) AS reported_cache_input_tokens,
                 COALESCE(SUM(COALESCE(cache_read_tokens, 0)), 0) AS cache_read_tokens,
                 COALESCE(SUM(COALESCE(cache_write_tokens, 0)), 0) AS cache_write_tokens,
                 COALESCE(SUM(COALESCE(output_tokens, 0)), 0) AS output_tokens,
@@ -84,11 +85,15 @@ impl Store {
                 COALESCE(SUM(cost_status = 'incomplete_usage'), 0) AS incomplete_usage_calls,
                 {cache_estimation_cols}
              FROM llm_calls
+             {cache_join}
              WHERE status != 'running'
                AND (? IS NULL OR created_at_ms >= ?)
                AND (? IS NULL OR created_at_ms < ?)
                AND (? IS NULL OR supplier_key IN (SELECT value FROM json_each(?)))
                AND (? IS NULL OR {supplier_group_expr} IN (SELECT value FROM json_each(?)))",
+            cache_cte = cache_reporting_suppliers_cte_sql(),
+            cache_join = cache_reporting_suppliers_join_sql(),
+            cache_reported = cache_reported_call_sql(),
             fresh_input = fresh_input_sql(),
             cache_estimation_cols = cache_estimation_aggregate_sql(),
         ))
@@ -165,7 +170,8 @@ impl Store {
         let (token_usage_granularity, bucket_ms, series_start_ms, bucket_count) =
             token_usage_buckets(start_ms, end_ms, bucket_ms);
         let series_rows = sqlx::query(&format!(
-            "SELECT
+            "{cache_cte}
+             SELECT
                 (created_at_ms / {bucket_ms}) * {bucket_ms} AS bucket_start_ms,
                 COALESCE(SUM({fresh_input}), 0) AS input_tokens,
                 COALESCE(SUM(COALESCE(cache_read_tokens, 0)), 0) AS cache_read_tokens,
@@ -181,6 +187,7 @@ impl Store {
                 COALESCE(SUM(cost_status = 'incomplete_usage'), 0) AS incomplete_usage_calls,
                 {cache_estimation_cols}
              FROM llm_calls
+             {cache_join}
              WHERE status != 'running'
                AND created_at_ms >= ?
                AND (? IS NULL OR created_at_ms < ?)
@@ -188,6 +195,8 @@ impl Store {
                AND (? IS NULL OR {supplier_group_expr} IN (SELECT value FROM json_each(?)))
              GROUP BY bucket_start_ms
              ORDER BY bucket_start_ms",
+            cache_cte = cache_reporting_suppliers_cte_sql(),
+            cache_join = cache_reporting_suppliers_join_sql(),
             fresh_input = fresh_input_sql(),
             cache_estimation_cols = cache_estimation_aggregate_sql(),
         ))
@@ -776,7 +785,8 @@ impl Store {
         metadata: &HashMap<String, CanonicalSupplierMeta>,
     ) -> Result<Vec<OverviewSupplierBreakdown>> {
         let rows = sqlx::query(&format!(
-            "SELECT
+            "{cache_cte}
+             SELECT
                 {supplier_group_expr} AS supplier_id,
                 MAX(endpoint_key) AS endpoint_key,
                 MAX(request_type) AS request_type,
@@ -788,6 +798,7 @@ impl Store {
                 COALESCE(SUM(status = 'completed'), 0) AS successful_calls,
                 COALESCE(SUM(status != 'completed'), 0) AS failed_calls,
                 COALESCE(SUM({fresh_input}), 0) AS input_tokens,
+                COALESCE(SUM(CASE WHEN {cache_reported} THEN {fresh_input} ELSE 0 END), 0) AS reported_cache_input_tokens,
                 COALESCE(SUM(COALESCE(cache_read_tokens, 0)), 0) AS cache_read_tokens,
                 COALESCE(SUM(COALESCE(cache_write_tokens, 0)), 0) AS cache_write_tokens,
                 COALESCE(SUM(COALESCE(output_tokens, 0)), 0) AS output_tokens,
@@ -804,12 +815,16 @@ impl Store {
                 COALESCE(SUM(pricing_source IS NULL OR pricing_source NOT IN ('custom', 'catalog')), 0) > 0 AS has_unpriced_pricing,
                 {cache_estimation_cols}
              FROM llm_calls
+             {cache_join}
              WHERE status != 'running'
                AND (? IS NULL OR created_at_ms >= ?)
                AND (? IS NULL OR created_at_ms < ?)
                AND (? IS NULL OR supplier_key IN (SELECT value FROM json_each(?)))
                AND (? IS NULL OR {supplier_group_expr} IN (SELECT value FROM json_each(?)))
              GROUP BY {supplier_group_expr}",
+            cache_cte = cache_reporting_suppliers_cte_sql(),
+            cache_join = cache_reporting_suppliers_join_sql(),
+            cache_reported = cache_reported_call_sql(),
             fresh_input = fresh_input_sql(),
             cache_estimation_cols = cache_estimation_aggregate_sql(),
         ))
@@ -866,6 +881,8 @@ impl Store {
             let meta = metadata.get(&supplier_id);
 
             let input_tokens = non_negative(row.try_get("input_tokens")?);
+            let reported_cache_input_tokens =
+                non_negative(row.try_get("reported_cache_input_tokens")?);
             let cache_read_tokens = non_negative(row.try_get("cache_read_tokens")?);
             let cache_write_tokens = non_negative(row.try_get("cache_write_tokens")?);
             let output_tokens = non_negative(row.try_get("output_tokens")?);
@@ -917,6 +934,7 @@ impl Store {
                     token_usage,
                     prompt_tokens,
                     input_tokens,
+                    reported_cache_input_tokens,
                     cache_read_tokens,
                     cache_write_tokens,
                     output_tokens,
@@ -970,13 +988,15 @@ impl Store {
         supplier_group_expr: &str,
     ) -> Result<Vec<OverviewModelSummary>> {
         let rows = sqlx::query(&format!(
-            "SELECT
+            "{cache_cte}
+             SELECT
                 model_id,
                 COUNT(DISTINCT {supplier_group_expr}) AS supplier_count,
                 COUNT(*) AS llm_calls,
                 COALESCE(SUM(status = 'completed'), 0) AS successful_calls,
                 COALESCE(SUM(status != 'completed'), 0) AS failed_calls,
                 COALESCE(SUM({fresh_input}), 0) AS input_tokens,
+                COALESCE(SUM(CASE WHEN {cache_reported} THEN {fresh_input} ELSE 0 END), 0) AS reported_cache_input_tokens,
                 COALESCE(SUM(COALESCE(cache_read_tokens, 0)), 0) AS cache_read_tokens,
                 COALESCE(SUM(COALESCE(cache_write_tokens, 0)), 0) AS cache_write_tokens,
                 COALESCE(SUM(COALESCE(output_tokens, 0)), 0) AS output_tokens,
@@ -993,12 +1013,16 @@ impl Store {
                 COALESCE(SUM(pricing_source IS NULL OR pricing_source NOT IN ('custom', 'catalog')), 0) > 0 AS has_unpriced_pricing,
                 {cache_estimation_cols}
              FROM llm_calls
+             {cache_join}
              WHERE status != 'running'
                AND (? IS NULL OR created_at_ms >= ?)
                AND (? IS NULL OR created_at_ms < ?)
                AND (? IS NULL OR supplier_key IN (SELECT value FROM json_each(?)))
                AND (? IS NULL OR {supplier_group_expr} IN (SELECT value FROM json_each(?)))
              GROUP BY model_id",
+            cache_cte = cache_reporting_suppliers_cte_sql(),
+            cache_join = cache_reporting_suppliers_join_sql(),
+            cache_reported = cache_reported_call_sql(),
             fresh_input = fresh_input_sql(),
             cache_estimation_cols = cache_estimation_aggregate_sql(),
         ))
@@ -1036,6 +1060,8 @@ impl Store {
         for row in rows {
             let model_id: String = row.try_get("model_id")?;
             let input_tokens = non_negative(row.try_get("input_tokens")?);
+            let reported_cache_input_tokens =
+                non_negative(row.try_get("reported_cache_input_tokens")?);
             let cache_read_tokens = non_negative(row.try_get("cache_read_tokens")?);
             let cache_write_tokens = non_negative(row.try_get("cache_write_tokens")?);
             let output_tokens = non_negative(row.try_get("output_tokens")?);
@@ -1068,6 +1094,7 @@ impl Store {
                     token_usage,
                     prompt_tokens,
                     input_tokens,
+                    reported_cache_input_tokens,
                     cache_read_tokens,
                     cache_write_tokens,
                     output_tokens,
@@ -1252,11 +1279,35 @@ fn fresh_input_sql() -> &'static str {
      END"
 }
 
-fn cache_estimation_aggregate_sql() -> &'static str {
-    "COALESCE(SUM(input_tokens IS NOT NULL AND cache_read_tokens IS NULL AND cache_write_tokens IS NULL), 0) AS unreported_cache_calls,
-     COALESCE(SUM(cost_status = 'priced' AND cost_basis = 'assumed_cache'), 0) AS assumed_cache_calls,
-     COALESCE(SUM(CASE WHEN cost_status = 'priced' AND cost_basis = 'assumed_cache' THEN COALESCE(total_cost_nano, 0) ELSE 0 END), 0) AS assumed_cache_cost_nano,
-     COALESCE(SUM(CASE WHEN cost_status = 'priced' AND cost_basis = 'assumed_cache' THEN COALESCE(estimated_cache_read_tokens, 0) ELSE 0 END), 0) AS estimated_cache_read_tokens"
+fn cache_reporting_suppliers_cte_sql() -> &'static str {
+    "WITH cache_reporting_suppliers AS (
+        SELECT DISTINCT
+            supplier_key AS crs_supplier_key,
+            request_type AS crs_request_type
+        FROM llm_calls
+        WHERE status != 'running'
+          AND supplier_key IS NOT NULL
+          AND (COALESCE(cache_read_tokens, 0) > 0 OR COALESCE(cache_write_tokens, 0) > 0)
+    )"
+}
+
+fn cache_reporting_suppliers_join_sql() -> &'static str {
+    "LEFT JOIN cache_reporting_suppliers
+      ON crs_supplier_key = supplier_key AND crs_request_type = request_type"
+}
+
+fn cache_reported_call_sql() -> &'static str {
+    "(cache_read_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL OR (COALESCE(cost_basis, '') != 'assumed_cache' AND crs_supplier_key IS NOT NULL))"
+}
+
+fn cache_estimation_aggregate_sql() -> String {
+    let cache_reported = cache_reported_call_sql();
+    format!(
+        "COALESCE(SUM(input_tokens IS NOT NULL AND NOT {cache_reported}), 0) AS unreported_cache_calls,
+         COALESCE(SUM(cost_status = 'priced' AND cost_basis = 'assumed_cache'), 0) AS assumed_cache_calls,
+         COALESCE(SUM(CASE WHEN cost_status = 'priced' AND cost_basis = 'assumed_cache' THEN COALESCE(total_cost_nano, 0) ELSE 0 END), 0) AS assumed_cache_cost_nano,
+         COALESCE(SUM(CASE WHEN cost_status = 'priced' AND cost_basis = 'assumed_cache' THEN COALESCE(estimated_cache_read_tokens, 0) ELSE 0 END), 0) AS estimated_cache_read_tokens"
+    )
 }
 
 fn non_negative(value: i64) -> i64 {
@@ -2095,5 +2146,202 @@ mod tests {
         expected.sort_unstable();
         assert_eq!(ids, expected);
         assert_eq!(overview.available_suppliers.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn overview_cache_hit_metrics_count_cold_misses_on_reporting_suppliers_and_keep_unreporting_separate(
+    ) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+
+        async fn record_with_usage(
+            store: &Store,
+            call_id: &str,
+            endpoint: &str,
+            request_type: ProviderType,
+            model_id: &str,
+            usage: Usage,
+        ) {
+            store
+                .start_llm_call(&NewLlmCall {
+                    call_id: call_id.into(),
+                    run_id: "run".into(),
+                    conversation_id: "conversation".into(),
+                    provider_call_index: 0,
+                    model_hash: format!("mh-{model_id}"),
+                    provider_type: request_type,
+                    provider_url: endpoint.into(),
+                    request_type,
+                    request_url: endpoint.into(),
+                    model_id: model_id.into(),
+                    display_name: model_id.into(),
+                    reasoning_effort: None,
+                    fast: false,
+                    message_count: 1,
+                    tool_count: 0,
+                    detailed: false,
+                    origin: CallOrigin::Run,
+                    streaming: true,
+                })
+                .await
+                .unwrap();
+            store.record_llm_usage(call_id, usage).await.unwrap();
+            store
+                .finish_llm_call(
+                    call_id,
+                    CallFinish {
+                        status: "completed",
+                        finish_reason: Some("stop"),
+                        elapsed_ms: 100,
+                        generation_ms: None,
+                        generation_output_events: None,
+                        error_kind: None,
+                        error_message: None,
+                    },
+                )
+                .await
+                .unwrap();
+        }
+
+        // 1. Gemini supplier: one hit (80k cached / 100k input -> 20k fresh), one cold miss (omitted cache_read -> 50k fresh).
+        let gemini_ep = "https://gemini.example.com/v1beta/models";
+        record_with_usage(
+            &store,
+            "gem-hit",
+            gemini_ep,
+            ProviderType::Gemini,
+            "gemini-4-neon",
+            Usage {
+                input_tokens: Some(100_000),
+                output_tokens: Some(100),
+                cache_read_tokens: Some(80_000),
+                ..Default::default()
+            },
+        )
+        .await;
+        record_with_usage(
+            &store,
+            "gem-miss",
+            gemini_ep,
+            ProviderType::Gemini,
+            "gemini-4-neon",
+            Usage {
+                input_tokens: Some(50_000),
+                output_tokens: Some(100),
+                ..Default::default()
+            },
+        )
+        .await;
+
+        // 2. Anthropic supplier: 3 fresh input, 90k cache read, 10k cache write.
+        let anth_ep = "https://anthropic.example.com/v1/messages";
+        record_with_usage(
+            &store,
+            "anth-hit",
+            anth_ep,
+            ProviderType::Anthropic,
+            "gpt-6.2-sol",
+            Usage {
+                input_tokens: Some(3),
+                output_tokens: Some(50),
+                cache_read_tokens: Some(90_000),
+                cache_write_tokens: Some(10_000),
+                ..Default::default()
+            },
+        )
+        .await;
+        // An assumed_cache call on the same reporting supplier must still remain unreported in cache hit rate.
+        record_with_usage(
+            &store,
+            "anth-assumed",
+            anth_ep,
+            ProviderType::Anthropic,
+            "gpt-6.2-sol",
+            Usage {
+                input_tokens: Some(5_000),
+                output_tokens: Some(20),
+                ..Default::default()
+            },
+        )
+        .await;
+        sqlx::query(
+            "UPDATE llm_calls SET cost_basis = 'assumed_cache' WHERE call_id = 'anth-assumed'",
+        )
+        .execute(&store.pool)
+        .await
+        .unwrap();
+
+        // 3. Genuinely cache-unreporting supplier: never reports any positive cache fields.
+        let silent_ep = "https://silent.example.com/v1/messages";
+        record_with_usage(
+            &store,
+            "silent-1",
+            silent_ep,
+            ProviderType::Anthropic,
+            "gemini-4-argon",
+            Usage {
+                input_tokens: Some(40_000),
+                output_tokens: Some(100),
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let overview = store.overview(None, None, None, None, None).await.unwrap();
+
+        assert_eq!(overview.metrics.unreported_cache_calls, 2);
+        assert_eq!(overview.metrics.reported_cache_input_tokens, 70_003);
+        assert_eq!(overview.metrics.cache_read_tokens, 170_000);
+        assert_eq!(overview.metrics.cache_write_tokens, 10_000);
+
+        let gem_model = overview
+            .models
+            .iter()
+            .find(|m| m.model_id == "gemini-4-neon")
+            .unwrap();
+        assert_eq!(gem_model.unreported_cache_calls, 0);
+        assert_eq!(gem_model.reported_cache_input_tokens, 70_000);
+        assert_eq!(gem_model.cache_read_tokens, 80_000);
+
+        let anth_model = overview
+            .models
+            .iter()
+            .find(|m| m.model_id == "gpt-6.2-sol")
+            .unwrap();
+        assert_eq!(anth_model.unreported_cache_calls, 1);
+        assert_eq!(anth_model.reported_cache_input_tokens, 3);
+        assert_eq!(anth_model.cache_read_tokens, 90_000);
+        assert_eq!(anth_model.cache_write_tokens, 10_000);
+
+        let silent_model = overview
+            .models
+            .iter()
+            .find(|m| m.model_id == "gemini-4-argon")
+            .unwrap();
+        assert_eq!(silent_model.unreported_cache_calls, 1);
+        assert_eq!(silent_model.reported_cache_input_tokens, 0);
+
+        let gem_sup = overview
+            .suppliers
+            .iter()
+            .find(|s| s.endpoint_key == "https://gemini.example.com")
+            .unwrap();
+        assert_eq!(gem_sup.unreported_cache_calls, 0);
+        assert_eq!(gem_sup.reported_cache_input_tokens, 70_000);
+
+        let anth_sup = overview
+            .suppliers
+            .iter()
+            .find(|s| s.endpoint_key == "https://anthropic.example.com")
+            .unwrap();
+        assert_eq!(anth_sup.unreported_cache_calls, 1);
+        assert_eq!(anth_sup.reported_cache_input_tokens, 3);
+        assert_eq!(anth_sup.cache_write_tokens, 10_000);
+        assert_eq!(anth_sup.cache_read_tokens, 90_000);
     }
 }

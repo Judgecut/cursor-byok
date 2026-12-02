@@ -1164,6 +1164,7 @@ test("separates unreported cache from explicit zero and displays assumed cache c
             token_usage: 2_200_000,
             prompt_tokens: 2_000_000,
             input_tokens: 1_100_000,
+            reported_cache_input_tokens: 0,
             cache_read_tokens: 0,
             cache_write_tokens: 0,
             output_tokens: 200_000,
@@ -1220,6 +1221,7 @@ test("shows cache hit rate and orders average cost before estimated cost in the 
     token_usage: 400_000,
     prompt_tokens: 300_000,
     input_tokens: 100_000,
+    reported_cache_input_tokens: 100_000,
     cache_read_tokens: 200_000,
     cache_write_tokens: 0,
     output_tokens: 100_000,
@@ -1240,7 +1242,27 @@ test("shows cache hit rate and orders average cost before estimated cost in the 
   };
   management.overview.models = [
     { ...base, model_id: "reported-model" },
-    { ...base, model_id: "unreported-model", cache_read_tokens: 0, unreported_cache_calls: 4 },
+    { ...base, model_id: "unreported-model", reported_cache_input_tokens: 0, cache_read_tokens: 0, unreported_cache_calls: 4 },
+    {
+      ...base,
+      model_id: "anthropic-cache-write-model",
+      token_usage: 1_050_003,
+      prompt_tokens: 1_000_003,
+      input_tokens: 3,
+      reported_cache_input_tokens: 3,
+      cache_write_tokens: 100_000,
+      cache_read_tokens: 900_000,
+      output_tokens: 50_000,
+    },
+    {
+      ...base,
+      model_id: "partial-unreported-model",
+      input_tokens: 250_000,
+      reported_cache_input_tokens: 100_000,
+      cache_read_tokens: 200_000,
+      cache_write_tokens: 0,
+      unreported_cache_calls: 1,
+    },
   ];
   await page.goto("#/");
   await page.getByRole("tab", { name: /^Model/ }).click();
@@ -1252,6 +1274,9 @@ test("shows cache hit rate and orders average cost before estimated cost in the 
   expect(headers).toEqual(["Input", "Cache hit rate", "Output", "Avg / call", "Estimated cost"]);
   await expect(table.getByRole("row", { name: /^reported-model/ }).getByRole("cell").nth(7)).toHaveText("66.7%");
   await expect(table.getByRole("row", { name: /^unreported-model/ }).getByRole("cell").nth(7)).toHaveText("—");
+  await expect(table.getByRole("row", { name: /^anthropic-cache-write-model/ }).getByRole("cell").nth(6)).toHaveText("100K");
+  await expect(table.getByRole("row", { name: /^anthropic-cache-write-model/ }).getByRole("cell").nth(7)).toHaveText("90.0%");
+  await expect(table.getByRole("row", { name: /^partial-unreported-model/ }).getByRole("cell").nth(7)).toHaveText("66.7%");
 });
 
 test("preserves overview table scroll position across call pagination, page size changes, filter changes, and route switches", async ({ page }) => {

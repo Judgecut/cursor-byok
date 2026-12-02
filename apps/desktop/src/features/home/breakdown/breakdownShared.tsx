@@ -36,6 +36,7 @@ export type BreakdownRowBase = {
   failed_calls: number;
   token_usage: number;
   input_tokens: number;
+  reported_cache_input_tokens: number;
   cache_read_tokens: number;
   cache_write_tokens: number;
   output_tokens: number;
@@ -184,6 +185,20 @@ export function successRateText(row: BreakdownRowBase): string {
   return `${((row.successful_calls / row.llm_calls) * 100).toFixed(1)}%`;
 }
 
+export function uncachedInputTokens(row: BreakdownRowBase): number {
+  return row.input_tokens + row.cache_write_tokens;
+}
+
+export function breakdownInputTitle(row: BreakdownRowBase): string {
+  const total = uncachedInputTokens(row);
+  if (row.cache_write_tokens <= 0) return formatInteger(total);
+  return [
+    t("未命中输入：{tokens}", { tokens: formatInteger(total) }),
+    t("普通输入：{tokens}", { tokens: formatInteger(row.input_tokens) }),
+    t("缓存写入：{tokens}", { tokens: formatInteger(row.cache_write_tokens) }),
+  ].join("\n");
+}
+
 export function allCacheUsageUnreported(row: BreakdownRowBase): boolean {
   return row.unreported_cache_calls > 0
     && row.unreported_cache_calls + row.incomplete_usage_calls >= row.llm_calls;
@@ -191,7 +206,7 @@ export function allCacheUsageUnreported(row: BreakdownRowBase): boolean {
 
 export function cacheHitRateText(row: BreakdownRowBase): string {
   if (allCacheUsageUnreported(row)) return "—";
-  const total = row.cache_read_tokens + row.input_tokens;
+  const total = row.cache_read_tokens + row.cache_write_tokens + row.reported_cache_input_tokens;
   if (total <= 0) return "—";
   return `${((row.cache_read_tokens / total) * 100).toFixed(1)}%`;
 }
@@ -199,7 +214,7 @@ export function cacheHitRateText(row: BreakdownRowBase): string {
 export function breakdownCacheTitle(row: BreakdownRowBase): string {
   const lines = [
     t("缓存命中率：{rate}", { rate: cacheHitRateText(row) }),
-    t("公式：缓存读取 /（缓存读取 + 非缓存输入）"),
+    t("公式：缓存读取 /（缓存读取 + 缓存写入 + 已上报缓存调用的非缓存输入）"),
   ];
   if (allCacheUsageUnreported(row)) {
     lines.push(t("已上报用量的 {count} 次调用均未提供缓存读写字段", {
@@ -216,6 +231,7 @@ export function breakdownCacheTitle(row: BreakdownRowBase): string {
   lines.push(
     t("缓存读取：{tokens}", { tokens: formatInteger(row.cache_read_tokens) }),
     t("缓存写入：{tokens}", { tokens: formatInteger(row.cache_write_tokens) }),
+    t("非缓存输入（已上报）：{tokens}", { tokens: formatInteger(row.reported_cache_input_tokens) }),
   );
   if (
     row.cache_read_tokens === 0

@@ -702,6 +702,7 @@ export interface OverviewSupplierBreakdown {
   token_usage: number;
   prompt_tokens: number;
   input_tokens: number;
+  reported_cache_input_tokens: number;
   cache_read_tokens: number;
   cache_write_tokens: number;
   output_tokens: number;
@@ -731,6 +732,7 @@ export interface OverviewModelSummary {
   token_usage: number;
   prompt_tokens: number;
   input_tokens: number;
+  reported_cache_input_tokens: number;
   cache_read_tokens: number;
   cache_write_tokens: number;
   output_tokens: number;
