@@ -7,6 +7,7 @@ pub mod inference;
 pub(crate) mod model_selection;
 pub mod prompting;
 pub mod protocol;
+mod replay;
 pub mod services;
 pub mod tools;
 pub mod transport;

@@ -72,6 +72,18 @@ fn provider_event_error(label: &str, value: &serde_json::Value) -> Option<crate:
     if !matches!(kind, Some("error" | "response.failed")) && direct_error.is_none() {
         return None;
     }
+    if let Some(crate::Error::Upstream {
+        status,
+        code,
+        message,
+    }) = json_upstream_error(None, value)
+    {
+        return Some(crate::Error::Upstream {
+            status,
+            code,
+            message: format!("{label} error: {message}"),
+        });
+    }
 
     let message = value
         .get("message")
@@ -104,6 +116,42 @@ fn provider_event_error(label: &str, value: &serde_json::Value) -> Option<crate:
         status: None,
         code,
         message: format!("{label} error: {message}"),
+    })
+}
+
+fn json_upstream_error(
+    http_status: Option<u16>,
+    value: &serde_json::Value,
+) -> Option<crate::Error> {
+    let error = value.get("error")?.as_object()?;
+    let mut message = error
+        .get("message")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("upstream returned an error without a message")
+        .to_owned();
+    let number = error.get("code").and_then(serde_json::Value::as_u64);
+    let code = error
+        .get("code")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| error.get("status").and_then(serde_json::Value::as_str))
+        .or_else(|| error.get("type").and_then(serde_json::Value::as_str))
+        .map(str::to_owned)
+        .or_else(|| number.map(|code| code.to_string()));
+    if let Some(number) = number.filter(|number| Some(*number) != http_status.map(u64::from)) {
+        use std::fmt::Write;
+        let _ = write!(message, " (upstream error {number})");
+    }
+    if let Some(details) = error
+        .get("details")
+        .filter(|v| v.as_array().is_some_and(|items| !items.is_empty()))
+    {
+        use std::fmt::Write;
+        let _ = write!(message, " {details}");
+    }
+    Some(crate::Error::Upstream {
+        status: http_status,
+        code,
+        message,
     })
 }
 

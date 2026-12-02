@@ -11,7 +11,7 @@ use crate::{
     Error, Result,
 };
 
-use super::REPLAY_ENVELOPE_PREFIX;
+use crate::cursor::replay::decode_replay_state;
 
 pub fn decode(data: &[u8], internal_id: String) -> Result<CanonicalMessage> {
     let value: Value = serde_json::from_slice(data)?;
@@ -210,22 +210,6 @@ fn decode_assistant(value: &Value, internal_id: &str) -> Result<MessageContent> 
         replay_state,
         tool_calls: calls,
     })
-}
-
-fn decode_replay_state(signature: &str) -> Result<crate::model::ProviderReplayState> {
-    let Some(encoded) = signature.strip_prefix(REPLAY_ENVELOPE_PREFIX) else {
-        return Ok(crate::model::ProviderReplayState {
-            provider_kind: "cursor_opaque".into(),
-            value: Value::String(signature.into()),
-        });
-    };
-    let bytes = STANDARD.decode(encoded).map_err(|error| {
-        Error::Protocol(format!(
-            "invalid Cursor BYOK replay envelope base64: {error}"
-        ))
-    })?;
-    serde_json::from_slice(&bytes)
-        .map_err(|error| Error::Protocol(format!("invalid Cursor BYOK replay envelope: {error}")))
 }
 
 fn decode_tool_result(value: &Value) -> Result<ToolResultContent> {

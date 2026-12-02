@@ -1,11 +1,13 @@
 //! Implements the Gemini Developer API streaming provider.
 mod function_call;
+mod stream;
+#[cfg(test)]
+mod tests;
 
 use std::collections::HashMap;
 
 use async_stream::try_stream;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
 use serde_json::{json, Map, Value};
 use tokio_util::sync::CancellationToken;
@@ -21,9 +23,7 @@ use crate::{
 };
 
 use super::{
-    attempt::{send_once, Attempt},
-    map_sse_error, merge_extra_params, provider_event_error,
-    recorder::recorded_headers,
+    json_upstream_error, merge_extra_params, provider_event_error, recorder::recorded_headers,
     CallRecorder, FinishReason, ModelEvent, Provider, ProviderStream,
 };
 
@@ -65,72 +65,82 @@ impl Provider for GeminiProvider {
             {
                 recorder.request(recorded_headers(&config, &[("content-type", "application/json")]), &body).await?;
             }
-            let attempt = send_once(
-                "Gemini",
-                || client.post(&config.request_url).headers(config.custom_headers.clone()).header("x-goog-api-key", &config.api_key).json(&body),
-                &cancellation,
-                recorder.as_ref(),
-            ).await?;
-            let Attempt::Response(response) = attempt else { return };
-            let http_status = response.status().as_u16();
-            yield ModelEvent::Start { model_call_id: invocation.call_id };
-
-            let chunk_recorder = recorder.clone();
-            let chunks = response.bytes_stream().then(move |chunk| {
-                let recorder = chunk_recorder.clone();
-                async move {
-                    let chunk = chunk?;
-                    if let Some(recorder) = recorder
-                    {
-                        recorder.response_chunk(&chunk).await?;
-                    }
-                    Ok::<_, Error>(chunk)
-                }
-            });
-            let source = chunks.eventsource();
-            futures_util::pin_mut!(source);
+            let incoming = stream::frames(client, config, recorder, cancellation.clone(), body);
+            futures_util::pin_mut!(incoming);
             let mut parts = Vec::new();
+            let mut tool_calls = Vec::new();
             let mut active_thought = None;
-            let mut tool_count = 0;
             let mut function_calls = FunctionCalls::default();
             let mut pending_part_index = None;
-            let mut usage = Map::new();
+            let mut segment_usage = Map::new();
+            let mut usage = Usage::default();
+            let mut first_segment = true;
             let mut finish = None;
             let mut failure = None;
+            let mut started = false;
 
-            while let Some(event) = tokio::select! {
-                _ = cancellation.cancelled() => return,
-                event = source.next() => event,
-            }
+            while let Some(frame) = incoming.next().await
             {
-                let event = event.map_err(|error| map_sse_error("Gemini", error))?;
-                let value: Value = serde_json::from_str(&event.data)?;
+                if cancellation.is_cancelled()
+                {
+                    return;
+                }
+                let (http_status, value) = match frame
+                {
+                    Ok(stream::Frame::Data { status, value }) => (status, value),
+                    Ok(stream::Frame::SegmentEnd) =>
+                    {
+                        if !segment_usage.is_empty()
+                        {
+                            let hop = gemini_usage(&Value::Object(std::mem::take(&mut segment_usage)));
+                            let input = if first_segment { hop.context_input_tokens } else { usage.context_input_tokens };
+                            usage += hop;
+                            usage.context_input_tokens = input;
+                        }
+                        first_segment = false;
+                        continue;
+                    }
+                    Err(error) =>
+                    {
+                        failure.get_or_insert(error);
+                        break;
+                    }
+                };
+                if !started
+                {
+                    started = true;
+                    yield ModelEvent::Start { model_call_id: invocation.call_id.clone() };
+                }
                 if let Some(update) = value.get("usageMetadata").and_then(Value::as_object)
                 {
-                    usage.extend(update.clone());
+                    segment_usage.extend(update.clone());
                 }
-                if let Some(error) = provider_event_error("Gemini", &value)
+                if failure.is_some()
+                {
+                    continue;
+                }
+                if let Some(error) = json_upstream_error(Some(http_status), &value).or_else(|| provider_event_error("Gemini", &value))
                 {
                     failure = Some(error);
-                    break;
+                    continue;
                 }
                 if let Some(reason) = value.pointer("/promptFeedback/blockReason").and_then(Value::as_str).filter(|reason| *reason != "BLOCK_REASON_UNSPECIFIED")
                 {
                     let detail = value.pointer("/promptFeedback/blockReasonMessage").and_then(Value::as_str);
                     failure = Some(upstream_finish_error(http_status, reason, detail));
-                    break;
+                    continue;
                 }
                 let Some(candidate) = value.pointer("/candidates/0") else { continue };
                 match candidate.get("finishReason").and_then(Value::as_str)
                 {
-                    Some("STOP") => finish = Some(FinishReason::Stop),
-                    Some("MAX_TOKENS") => finish = Some(FinishReason::Length),
-                    None | Some("" | "FINISH_REASON_UNSPECIFIED") => {}
+                    Some("STOP") => { finish.get_or_insert(FinishReason::Stop); }
+                    Some("MAX_TOKENS") => { finish.get_or_insert(FinishReason::Length); }
+                    None | Some("" | "FINISH_REASON_UNSPECIFIED" | "CONTINUATION") => {}
                     Some(reason) =>
                     {
                         let detail = candidate.get("finishMessage").and_then(Value::as_str);
                         failure = Some(upstream_finish_error(http_status, reason, detail));
-                        break;
+                        continue;
                     }
                 }
                 if let Some(chunk_parts) = candidate.pointer("/content/parts").and_then(Value::as_array)
@@ -139,11 +149,14 @@ impl Provider for GeminiProvider {
                     {
                         if part.get("functionCall").is_some()
                         {
+                            if finish == Some(FinishReason::Length)
+                            {
+                                continue;
+                            }
                             let Some(completed_part) = function_calls.push(part)? else
                             {
                                 if pending_part_index.is_none()
                                 {
-                                    // Preserve the first fragment's position in the replay.
                                     pending_part_index = Some(parts.len());
                                     parts.push(Value::Null);
                                 }
@@ -156,15 +169,8 @@ impl Provider for GeminiProvider {
                             {
                                 Err(Error::Provider("Gemini function-call arguments must be an object".into()))?;
                             }
-                            if let Some(thought) = active_thought.take()
-                            {
-                                yield end_block(thought);
-                            }
-                            let index = tool_count;
-                            tool_count += 1;
-                            yield ModelEvent::ToolCallStart { index, call_id: format!("gemini_{}", uuid::Uuid::new_v4().simple()), name: name.into() };
-                            yield ModelEvent::ToolCallArgumentsDelta { index, delta: serde_json::to_string(&arguments)? };
-                            yield ModelEvent::ToolCallEnd { index };
+                            let call_id = format!("gemini_{}", uuid::Uuid::new_v4().simple());
+                            tool_calls.push((call_id, name.to_owned(), serde_json::to_string(&arguments)?));
                             if let Some(index) = pending_part_index.take()
                             {
                                 parts[index] = completed_part;
@@ -192,27 +198,49 @@ impl Provider for GeminiProvider {
                     }
                 }
             }
-
-            let finish = match failure
+            if cancellation.is_cancelled()
             {
-                Some(error) => Err(error),
-                None if pending_part_index.is_some() => Err(Error::Provider("Gemini stream ended with an incomplete function call".into())),
-                None => finish.ok_or_else(|| Error::Provider("Gemini stream ended without a finish reason".into())),
-            };
+                return;
+            }
             if let Some(thought) = active_thought
             {
                 yield end_block(thought);
             }
-            if finish.is_ok() && !parts.is_empty()
+            if usage != Usage::default()
             {
-                yield ModelEvent::ProviderReplayState(ProviderReplayState { provider_kind: REPLAY_KIND.into(), value: json!({"parts": parts}) });
+                yield ModelEvent::Usage(usage);
             }
-            if !usage.is_empty()
+            if let Some(error) = failure
             {
-                yield ModelEvent::Usage(gemini_usage(&Value::Object(usage)));
+                Err(error)?;
             }
-            let finish = finish?;
-            yield ModelEvent::Done(if tool_count > 0 && finish == FinishReason::Stop { FinishReason::ToolUse } else { finish });
+            let mut finish = finish.ok_or_else(|| Error::Provider("Gemini stream ended without a finish reason".into()))?;
+            if finish == FinishReason::Stop
+            {
+                if pending_part_index.is_some()
+                {
+                    Err(Error::Provider("Gemini stream ended with an incomplete function call".into()))?;
+                }
+                if !parts.is_empty()
+                {
+                    let ids = tool_calls.iter().map(|(id, _, _)| id).collect::<Vec<_>>();
+                    yield ModelEvent::ProviderReplayState(ProviderReplayState {
+                        provider_kind: REPLAY_KIND.into(),
+                        value: json!({"parts": parts, "tool_call_ids": ids, "model_id": invocation.request.model.model_id}),
+                    });
+                }
+                if !tool_calls.is_empty()
+                {
+                    finish = FinishReason::ToolUse;
+                    for (index, (call_id, name, delta)) in tool_calls.into_iter().enumerate()
+                    {
+                        yield ModelEvent::ToolCallStart { index, call_id, name };
+                        yield ModelEvent::ToolCallArgumentsDelta { index, delta };
+                        yield ModelEvent::ToolCallEnd { index };
+                    }
+                }
+            }
+            yield ModelEvent::Done(finish);
         })
     }
 }
@@ -270,7 +298,7 @@ fn append_replay_part(parts: &mut Vec<Value>, part: &Value) {
 }
 
 fn request_body(request: &ModelRequest, default_max_tokens: Option<u64>) -> Result<Value> {
-    let mut body = json!({"contents": gemini_contents(&request.history)?});
+    let mut body = json!({"contents": gemini_contents(&request.history, &request.model.model_id)?});
     if !request.prompt.instructions.is_empty() {
         body["systemInstruction"] = json!({"parts": [{"text": request.prompt.instructions}]});
     }
@@ -319,8 +347,20 @@ fn request_body(request: &ModelRequest, default_max_tokens: Option<u64>) -> Resu
         }
     }
     let reasoning = &request.model.reasoning;
-    if reasoning.enabled_override.unwrap_or(reasoning.enabled)
-        || (reasoning.enabled_override == Some(false) && generation.contains_key("thinkingConfig"))
+    let model = request
+        .model
+        .model_id
+        .strip_prefix("models/")
+        .unwrap_or(&request.model.model_id);
+    let level = reasoning
+        .effort
+        .as_deref()
+        .and_then(|effort| thinking_level(model, effort));
+    let supports_thinking = generation.contains_key("thinkingConfig")
+        || thinking_level(model, "high").is_some()
+        || model.starts_with("gemini-2.5-");
+    if supports_thinking
+        && (reasoning.enabled_override.is_some() || reasoning.enabled || level.is_some())
     {
         let thinking = generation
             .entry("thinkingConfig")
@@ -329,9 +369,16 @@ fn request_body(request: &ModelRequest, default_max_tokens: Option<u64>) -> Resu
             .ok_or_else(|| Error::Config("Gemini thinkingConfig must be an object".into()))?;
         let visible = json!(reasoning.enabled_override.unwrap_or(reasoning.enabled));
         if reasoning.enabled_override.is_some() {
+            thinking.remove("include_thoughts");
             thinking.insert("includeThoughts".into(), visible);
-        } else {
+        } else if !thinking.contains_key("include_thoughts") {
             thinking.entry("includeThoughts").or_insert(visible);
+        }
+        if let Some(level) = level.filter(|_| reasoning.enabled_override != Some(false)) {
+            thinking.remove("thinkingBudget");
+            thinking.remove("thinking_budget");
+            thinking.remove("thinking_level");
+            thinking.insert("thinkingLevel".into(), json!(level));
         }
     }
     if generation
@@ -348,6 +395,8 @@ fn request_body(request: &ModelRequest, default_max_tokens: Option<u64>) -> Resu
         "systemInstruction",
         "system_instruction",
         "generation_config",
+        "continuationToken",
+        "continuation_token",
     ] {
         if extra.contains_key(key) {
             return Err(Error::Config(format!(
@@ -359,13 +408,45 @@ fn request_body(request: &ModelRequest, default_max_tokens: Option<u64>) -> Resu
     Ok(body)
 }
 
-fn gemini_contents(messages: &[ProjectedMessage]) -> Result<Vec<Value>> {
+fn thinking_level(model: &str, effort: &str) -> Option<&'static str> {
+    let xhigh = model.starts_with("gemini-4-neon") || model.starts_with("gemini-4-hydrogen");
+    let supports_level = xhigh
+        || [
+            "gemini-4-carbon",
+            "gemini-4-argon",
+            "gemini-3.8-flash",
+            "gemini-3.6-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-pro",
+            "gemini-3.1-flash-lite",
+            "gemini-3-flash",
+            "gemini-3-pro",
+            "gemini-robotics-er-2",
+        ]
+        .iter()
+        .any(|family| model.starts_with(family));
+    if !supports_level {
+        return None;
+    }
+    let limited =
+        model.starts_with("gemini-3-pro") || model.starts_with("gemini-3.1-flash-lite-image");
+    match effort {
+        "low" if model.starts_with("gemini-3.1-flash-lite-image") => Some("minimal"),
+        "low" => Some("low"),
+        "medium" if !limited => Some("medium"),
+        "xhigh" | "max" | "ultra" if xhigh => Some("xhigh"),
+        "medium" | "high" | "xhigh" | "max" | "ultra" => Some("high"),
+        _ => None,
+    }
+}
+
+fn gemini_contents(messages: &[ProjectedMessage], model: &str) -> Result<Vec<Value>> {
     let mut contents = Vec::new();
     let mut tool_calls = HashMap::<&str, (usize, Value)>::new();
     let mut responses = Vec::new();
     for message in messages {
         if let ProjectedContent::ToolResult(result) = &message.content {
-            let (index, call) = tool_calls.get(result.call_id.as_str()).ok_or_else(|| {
+            let (index, call) = tool_calls.remove(result.call_id.as_str()).ok_or_else(|| {
                 Error::Protocol(format!(
                     "Gemini tool result has no matching call: {}",
                     result.call_id
@@ -386,7 +467,7 @@ fn gemini_contents(messages: &[ProjectedMessage]) -> Result<Vec<Value>> {
             if !images.is_empty() {
                 response["parts"] = json!(images);
             }
-            responses.push((*index, json!({"functionResponse": response})));
+            responses.push((index, json!({"functionResponse": response})));
             continue;
         }
         flush_responses(&mut contents, &mut responses);
@@ -406,10 +487,15 @@ fn gemini_contents(messages: &[ProjectedMessage]) -> Result<Vec<Value>> {
                 calls,
                 ..
             } => {
-                let parts = match replay_state
-                    .as_ref()
-                    .filter(|state| state.provider_kind == REPLAY_KIND)
-                {
+                let replay = replay_state.as_ref().filter(|state| {
+                    state.provider_kind == REPLAY_KIND
+                        && state
+                            .value
+                            .get("model_id")
+                            .and_then(Value::as_str)
+                            .is_none_or(|original| original == model)
+                });
+                let parts = match replay {
                     Some(state) => state
                         .value
                         .get("parts")
@@ -444,8 +530,42 @@ fn gemini_contents(messages: &[ProjectedMessage]) -> Result<Vec<Value>> {
                         "Gemini replay does not match projected tool calls".into(),
                     ));
                 }
-                for (index, (call, native)) in calls.iter().zip(native_calls).enumerate() {
-                    tool_calls.insert(call.call_id.as_str(), (index, native.clone()));
+                let legacy_ids = || {
+                    let mut projected = calls.iter().collect::<Vec<_>>();
+                    projected.sort_by_key(|call| call.index);
+                    projected
+                        .into_iter()
+                        .map(|call| call.call_id.as_str())
+                        .collect::<Vec<_>>()
+                };
+                let ids = match replay.and_then(|state| state.value.get("tool_call_ids")) {
+                    Some(ids) => ids
+                        .as_array()
+                        .and_then(|ids| ids.iter().map(Value::as_str).collect::<Option<Vec<_>>>())
+                        .ok_or_else(|| Error::Protocol("invalid Gemini replay tool IDs".into()))?,
+                    None if replay.is_some() => legacy_ids(),
+                    None => calls.iter().map(|call| call.call_id.as_str()).collect(),
+                };
+                let expected = calls
+                    .iter()
+                    .map(|call| call.call_id.as_str())
+                    .collect::<std::collections::HashSet<_>>();
+                let bound = ids
+                    .iter()
+                    .copied()
+                    .collect::<std::collections::HashSet<_>>();
+                if ids.len() != native_calls.len()
+                    || expected.len() != calls.len()
+                    || bound != expected
+                {
+                    return Err(Error::Protocol(
+                        "Gemini replay tool IDs do not match projected calls".into(),
+                    ));
+                }
+                for (index, (id, native)) in ids.into_iter().zip(native_calls).enumerate() {
+                    if tool_calls.insert(id, (index, native.clone())).is_some() {
+                        return Err(Error::Protocol("duplicate Gemini tool call ID".into()));
+                    }
                 }
                 ("model", parts)
             }

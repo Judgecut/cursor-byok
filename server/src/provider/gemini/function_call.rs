@@ -110,7 +110,7 @@ impl PartialCall {
             .expect("function-call object");
         call.remove("partialArgs");
         call.remove("willContinue");
-        if !call.contains_key("args") && !self.arguments.is_empty() {
+        if !self.arguments.is_empty() {
             let mut args = json!({});
             let mut previous_path: Option<Vec<PathSegment>> = None;
             // Sorted paths let arrays be built without allocating sparse or unbounded indices.
@@ -122,10 +122,22 @@ impl PartialCall {
                 {
                     return Err(stream_error("incomplete or conflicting argument fragments"));
                 }
-                insert_argument(&mut args, &path, argument.value)?;
+                if let Some(full) = call.get("args") {
+                    let selected = path.iter().try_fold(full, |value, segment| match segment {
+                        PathSegment::Field(field) => value.get(field),
+                        PathSegment::Index(index) => value.get(*index),
+                    });
+                    if selected != Some(&argument.value) {
+                        return Err(stream_error(
+                            "complete arguments disagree with streamed arguments",
+                        ));
+                    }
+                } else {
+                    insert_argument(&mut args, &path, argument.value)?;
+                }
                 previous_path = Some(path);
             }
-            call.insert("args".into(), args);
+            call.entry("args").or_insert(args);
         }
         Ok(self.part)
     }

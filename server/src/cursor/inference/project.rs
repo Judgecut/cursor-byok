@@ -4,7 +4,10 @@ use prost_types::{value::Kind, Struct, Value as ProtoValue};
 use serde_json::{Map, Value};
 
 use crate::{
-    cursor::protocol::proto::inference as pb,
+    cursor::{
+        protocol::proto::inference as pb,
+        replay::{decode_replay_state, REPLAY_ENVELOPE_PREFIX},
+    },
     model::{
         ContentPart, ModelRequest, ModelSpec, ProjectedContent, ProjectedMessage, PromptSpec,
         ProviderReplayState, Role, ToolCallContent, ToolDefinition, ToolResultContent,
@@ -143,24 +146,29 @@ pub(crate) fn project(
                 .iter()
                 .map(|part| part.text.as_str())
                 .collect::<String>();
-            let blocks = message
-                .reasoning_parts
-                .iter()
-                .filter_map(|part| {
-                    if let Some(signature) = &part.signature {
-                        Some(serde_json::json!({
-                            "type": "thinking", "thinking": part.text, "signature": signature
-                        }))
-                    } else {
-                        part.redacted_data.as_ref().map(
-                            |data| serde_json::json!({"type": "redacted_thinking", "data": data}),
-                        )
+            let mut replay_state = None;
+            let mut blocks = Vec::new();
+            for part in &message.reasoning_parts {
+                if let Some(signature) = &part.signature {
+                    if signature.starts_with(REPLAY_ENVELOPE_PREFIX) {
+                        let replay = decode_replay_state(signature)?;
+                        if replay_state.replace(replay).is_some() {
+                            return Err(Error::Protocol(
+                                "duplicate Cursor provider replay state".into(),
+                            ));
+                        }
+                        continue;
                     }
+                    blocks.push(serde_json::json!({"type": "thinking", "thinking": part.text, "signature": signature}));
+                } else if let Some(data) = &part.redacted_data {
+                    blocks.push(serde_json::json!({"type": "redacted_thinking", "data": data}));
+                }
+            }
+            let replay_state = replay_state.or_else(|| {
+                (!blocks.is_empty()).then(|| ProviderReplayState {
+                    provider_kind: "anthropic".into(),
+                    value: serde_json::json!({"blocks": blocks}),
                 })
-                .collect::<Vec<_>>();
-            let replay_state = (!blocks.is_empty()).then(|| ProviderReplayState {
-                provider_kind: "anthropic".into(),
-                value: serde_json::json!({"blocks": blocks}),
             });
             ProjectedContent::Assistant {
                 text: text_parts(&parts),
@@ -268,6 +276,33 @@ fn proto_value(value: &ProtoValue) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restores_gemini_replay_through_cursor_reasoning_signature() {
+        let state = ProviderReplayState {
+            provider_kind: "gemini".into(),
+            value: serde_json::json!({"parts":[{"functionCall":{"id":"native","name":"Read","args":{}},"thoughtSignature":"original"}],"tool_call_ids":["cursor"]}),
+        };
+        let signature = format!(
+            "cursor-byok:v1:{}",
+            STANDARD.encode(serde_json::to_vec(&state).unwrap())
+        );
+        let input = pb::InferenceStreamRequest {
+            messages: vec![pb::InferenceCoreMessage {
+                role: 2,
+                reasoning_parts: vec![pb::InferenceReasoningPart {
+                    signature: Some(signature),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let request = project(&input, &pb::InferenceRequestedModel::default()).unwrap();
+        assert!(
+            matches!(&request.history[0].content, ProjectedContent::Assistant { replay_state: Some(replay), .. } if replay == &state)
+        );
+    }
 
     #[test]
     fn invocation_can_disable_inherited_thinking_and_fast() {

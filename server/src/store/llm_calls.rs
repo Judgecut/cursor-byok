@@ -278,7 +278,7 @@ impl Store {
         http_status: u16,
     ) -> Result<()> {
         let _write = self.writes.lock().await;
-        sqlx::query("UPDATE llm_calls SET response_headers_at_ms = ?, ttfb_ms = ?, http_status = ? WHERE call_id = ?")
+        sqlx::query("UPDATE llm_calls SET response_headers_at_ms = COALESCE(response_headers_at_ms, ?), ttfb_ms = COALESCE(ttfb_ms, ?), http_status = ? WHERE call_id = ?")
             .bind(now_ms())
             .bind(elapsed_ms)
             .bind(http_status as i64)

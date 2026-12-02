@@ -12,7 +12,7 @@ use crate::{
     Error, Result,
 };
 
-use super::REPLAY_ENVELOPE_PREFIX;
+use crate::cursor::replay::encode_replay_state;
 
 pub fn stable_messages(
     instructions: &str,
@@ -248,20 +248,6 @@ fn wire_content(content: &ProjectedContent, model: &str) -> Result<Value> {
             "isError": result.is_error,
         }]),
     })
-}
-
-fn encode_replay_state(replay_state: &crate::model::ProviderReplayState) -> Result<String> {
-    if replay_state.provider_kind == "cursor_opaque" {
-        return replay_state
-            .value
-            .as_str()
-            .map(str::to_string)
-            .ok_or_else(|| Error::Protocol("Cursor opaque replay state is not a string".into()));
-    }
-    Ok(format!(
-        "{REPLAY_ENVELOPE_PREFIX}{}",
-        STANDARD.encode(serde_json::to_vec(replay_state)?)
-    ))
 }
 
 fn role_name(role: &Role) -> &'static str {

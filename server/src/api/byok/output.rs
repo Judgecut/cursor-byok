@@ -83,15 +83,25 @@ impl Output {
                 "usage":usage}),
             Protocol::Responses => {
                 let mut items = Vec::new();
+                let incomplete = self.finish == Some(FinishReason::Length);
+                let status = if incomplete {
+                    "incomplete"
+                } else {
+                    "completed"
+                };
                 if !self.text.is_empty() {
-                    items.push(json!({"id":format!("msg_{id}"),"type":"message","status":"completed",
+                    items.push(json!({"id":format!("msg_{id}"),"type":"message","status":status,
                     "role":"assistant","content":[{"type":"output_text","text":self.text,"annotations":[]}]}));
                 }
                 items.extend(self.tools.values().map(|tool| json!({"type":"function_call","id":format!("fc_{}",tool.id),
                     "call_id":tool.id,"name":tool.name,"arguments":tool.arguments,"status":"completed"})));
-                json!({"id":id,"object":"response","created_at":0,"status":"completed","model":model,
+                let mut response = json!({"id":id,"object":"response","created_at":0,"status":status,"model":model,
                     "output":items,"output_text":self.text,
-                    "usage":usage})
+                    "usage":usage});
+                if incomplete {
+                    response["incomplete_details"] = json!({"reason":"max_output_tokens"});
+                }
+                response
             }
             Protocol::Messages => {
                 let mut content = Vec::new();
@@ -103,7 +113,7 @@ impl Output {
                     "input":serde_json::from_str::<Value>(&tool.arguments).unwrap_or(json!({}))})
                 }));
                 json!({"id":id,"type":"message","role":"assistant","model":model,"content":content,
-                    "stop_reason":if self.tools.is_empty() { match self.finish { Some(FinishReason::Length) => "max_tokens", _ => "end_turn" } } else { "tool_use" },
+                    "stop_reason":match self.finish { Some(FinishReason::Length) => "max_tokens", _ if self.tools.is_empty() => "end_turn", _ => "tool_use" },
                     "stop_sequence":null,"usage":usage})
             }
         }
@@ -371,10 +381,17 @@ fn stream_events(
                     ),
                 ]
             }
-            ModelEvent::Done(_) => vec![(
-                "response.completed",
-                json!({"type":"response.completed","response":output.json(protocol,id,model)}),
-            )],
+            ModelEvent::Done(reason) => {
+                let kind = if *reason == FinishReason::Length {
+                    "response.incomplete"
+                } else {
+                    "response.completed"
+                };
+                vec![(
+                    kind,
+                    json!({"type":kind,"response":output.json(protocol,id,model)}),
+                )]
+            }
             _ => Vec::new(),
         },
         Protocol::Messages => match event {
@@ -440,5 +457,45 @@ fn stream_events(
             }
             _ => Vec::new(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_limit_is_preserved_by_both_compatibility_formats() {
+        let mut output = Output {
+            text: "partial".into(),
+            finish: Some(FinishReason::Length),
+            ..Default::default()
+        };
+        output.tools.insert(
+            0,
+            ToolOutput {
+                id: "test".into(),
+                name: "lookup".into(),
+                arguments: "{}".into(),
+            },
+        );
+        let responses = output.json(Protocol::Responses, "test", "model");
+        assert_eq!(responses["status"], "incomplete");
+        assert_eq!(
+            responses["incomplete_details"]["reason"],
+            "max_output_tokens"
+        );
+        assert_eq!(responses["output"][0]["content"][0]["text"], "partial");
+        let messages = output.json(Protocol::Messages, "test", "model");
+        assert_eq!(messages["stop_reason"], "max_tokens");
+        let events = stream_events(
+            Protocol::Responses,
+            &ModelEvent::Done(FinishReason::Length),
+            "test",
+            "model",
+            &output,
+            &mut true,
+        );
+        assert_eq!(events[0].0, "response.incomplete");
     }
 }

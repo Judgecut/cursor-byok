@@ -18,11 +18,12 @@ use crate::{
             connect,
             proto::{agent::v1 as agent, inference as pb},
         },
+        replay::encode_replay_state,
         transport::{OutputHub, TransportRegistry},
         variant,
     },
     model::{CallOrigin, ModelInvocation, RequestFormat},
-    provider::{ModelEvent, Provider},
+    provider::{FinishReason, ModelEvent, Provider},
     Error, Result,
 };
 
@@ -443,12 +444,32 @@ async fn serve_invocation(
 ) {
     let id = invocation.call_id.clone();
     let context_window_tokens = invocation.request.model.context_window_tokens;
-    let mut stream = provider.stream(invocation, cancellation);
+    let mut stream = provider.stream(invocation, cancellation.clone());
     let mut tool_calls = HashMap::<usize, (String, String, String)>::new();
     let mut error = None;
+    let mut saw_text = false;
+    let mut finished = false;
     while let Some(next) = stream.next().await {
+        let next = match next {
+            Ok(ModelEvent::ProviderReplayState(state)) if state.provider_kind == "gemini" => {
+                encode_replay_state(&state).map(ModelEvent::ThinkingSignature)
+            }
+            Ok(ModelEvent::Done(FinishReason::Length)) => Err(Error::Upstream {
+                status: None,
+                code: Some("output_token_limit_exceeded".into()),
+                message: "model reached its output token limit".into(),
+            }),
+            other => other,
+        };
         match next {
             Ok(event) => {
+                saw_text |= matches!(event, ModelEvent::TextDelta(_));
+                if let ModelEvent::Done(reason) = event {
+                    finished = true;
+                    if reason == FinishReason::ToolUse && !saw_text {
+                        continue;
+                    }
+                }
                 for response in model_responses(event, &mut tool_calls, context_window_tokens) {
                     emit(
                         &output,
@@ -462,25 +483,13 @@ async fn serve_invocation(
                 }
             }
             Err(value) => {
-                let (code, failure) = super::events::failure(&value);
-                let message = failure.message.clone();
-                emit(
-                    &output,
-                    pb::run_inference_server_message::Message::InvocationResponse(
-                        pb::RunInferenceInvocationResponse {
-                            invocation_id: id.clone(),
-                            response: Some(pb::InferenceStreamResponse {
-                                response: Some(pb::inference_stream_response::Response::Error(
-                                    failure,
-                                )),
-                            }),
-                        },
-                    ),
-                );
-                error = Some(pb::RunInferenceInvocationError { code, message });
+                error = Some(emit_failure(&output, &id, &value));
                 break;
             }
         }
+    }
+    if error.is_none() && !finished && cancellation.is_cancelled() {
+        error = Some(emit_failure(&output, &id, &Error::Cancelled));
     }
     invocations.lock().remove(&id);
     let message = pb::RunInferenceInvocationEnd {
@@ -492,6 +501,23 @@ async fn serve_invocation(
         &output,
         pb::run_inference_server_message::Message::InvocationEnd(message),
     );
+}
+
+fn emit_failure(output: &OutputHub, id: &str, error: &Error) -> pb::RunInferenceInvocationError {
+    let (code, failure) = super::events::failure(error);
+    let message = failure.message.clone();
+    emit(
+        output,
+        pb::run_inference_server_message::Message::InvocationResponse(
+            pb::RunInferenceInvocationResponse {
+                invocation_id: id.into(),
+                response: Some(pb::InferenceStreamResponse {
+                    response: Some(pb::inference_stream_response::Response::Error(failure)),
+                }),
+            },
+        ),
+    );
+    pb::RunInferenceInvocationError { code, message }
 }
 
 fn model_responses(
@@ -534,10 +560,12 @@ fn model_response(
             text,
             is_final: false,
         }),
-        ModelEvent::TextEnd => Response::TextPart(pb::InferenceTextStreamPart {
-            text: String::new(),
-            is_final: true,
-        }),
+        ModelEvent::Done(FinishReason::Stop | FinishReason::ToolUse) => {
+            Response::TextPart(pb::InferenceTextStreamPart {
+                text: String::new(),
+                is_final: true,
+            })
+        }
         ModelEvent::ThinkingDelta(text) => {
             Response::ThinkingPart(pb::InferenceThinkingStreamPart {
                 text,
@@ -615,6 +643,7 @@ fn model_response(
             })
         }
         ModelEvent::TextStart
+        | ModelEvent::TextEnd
         | ModelEvent::ThinkingStart
         | ModelEvent::ProviderReplayState(_)
         | ModelEvent::Done(_) => return None,
@@ -653,6 +682,146 @@ fn emit(output: &OutputHub, message: pb::run_inference_server_message::Message) 
 
 pub(crate) fn decode_append(data: &[u8]) -> Result<pb::RunInferenceClientMessage> {
     pb::RunInferenceClientMessage::decode(data).map_err(Error::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        cursor::replay::decode_replay_state,
+        model::{ModelRequest, ModelSpec, PromptSpec, ProviderReplayState},
+        provider::ProviderStream,
+    };
+
+    struct EventProvider(Vec<ModelEvent>);
+
+    impl Provider for EventProvider {
+        fn stream(&self, _: ModelInvocation, _: CancellationToken) -> ProviderStream {
+            Box::pin(futures_util::stream::iter(
+                self.0.clone().into_iter().map(Ok),
+            ))
+        }
+    }
+
+    async fn messages(
+        events: Vec<ModelEvent>,
+        cancelled: bool,
+    ) -> Vec<pb::run_inference_server_message::Message> {
+        let output = Arc::new(OutputHub::default());
+        let mut subscriber = output.subscribe();
+        let cancellation = CancellationToken::new();
+        if cancelled {
+            cancellation.cancel();
+        }
+        serve_invocation(
+            Arc::new(EventProvider(events)),
+            output,
+            Arc::new(Mutex::default()),
+            cancellation,
+            ModelInvocation {
+                call_id: "test".into(),
+                run_id: "run".into(),
+                conversation_id: "conversation".into(),
+                provider_call_index: 0,
+                origin: CallOrigin::Run,
+                request: ModelRequest {
+                    model: ModelSpec::new("gemini-4-neon"),
+                    prompt: PromptSpec {
+                        instructions: String::new(),
+                        tools: Vec::new(),
+                    },
+                    history: Vec::new(),
+                },
+            },
+        )
+        .await;
+        let mut messages = Vec::new();
+        while let Ok(encoded) = subscriber.try_recv() {
+            for (_, frame) in connect::decode_frames(&encoded).unwrap() {
+                messages.push(
+                    pb::RunInferenceServerMessage::decode(frame)
+                        .unwrap()
+                        .message
+                        .unwrap(),
+                );
+            }
+        }
+        messages
+    }
+
+    #[tokio::test]
+    async fn gemini_replay_is_sent_in_a_cursor_reasoning_signature() {
+        use pb::{inference_stream_response::Response, run_inference_server_message::Message};
+        let example = ProviderReplayState {
+            provider_kind: "gemini".into(),
+            value: serde_json::json!({"parts":[{"text":"","thoughtSignature":"original"}],"tool_call_ids":[]}),
+        };
+        let sent = messages(
+            vec![
+                ModelEvent::ProviderReplayState(example.clone()),
+                ModelEvent::Done(FinishReason::Stop),
+            ],
+            false,
+        )
+        .await;
+        let signature = sent
+            .iter()
+            .find_map(|message| match message {
+                Message::InvocationResponse(response) => {
+                    match &response.response.as_ref()?.response {
+                        Some(Response::ThinkingPart(part)) => part.signature.as_deref(),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(decode_replay_state(signature).unwrap(), example);
+    }
+
+    #[tokio::test]
+    async fn gemini_length_preserves_text_without_sending_a_success_marker() {
+        use pb::{inference_stream_response::Response, run_inference_server_message::Message};
+        let sent = messages(
+            vec![
+                ModelEvent::TextDelta("partial".into()),
+                ModelEvent::TextEnd,
+                ModelEvent::Done(FinishReason::Length),
+            ],
+            false,
+        )
+        .await;
+        let mut output_limit = false;
+        for message in &sent {
+            if let Message::InvocationResponse(response) = message {
+                match response
+                    .response
+                    .as_ref()
+                    .unwrap()
+                    .response
+                    .as_ref()
+                    .unwrap()
+                {
+                    Response::TextPart(part) => {
+                        assert_eq!(part.text, "partial");
+                        assert!(!part.is_final);
+                    }
+                    Response::Error(error) => output_limit = error.is_output_token_limit_error,
+                    _ => {}
+                }
+            }
+        }
+        assert!(output_limit);
+        assert!(matches!(sent.last(), Some(Message::InvocationEnd(end)) if end.error.is_some()));
+    }
+
+    #[tokio::test]
+    async fn cancelled_gemini_invocation_explicitly_closes_as_cancelled() {
+        let sent = messages(Vec::new(), true).await;
+        assert!(
+            matches!(sent.last(), Some(pb::run_inference_server_message::Message::InvocationEnd(end)) if end.error.as_ref().is_some_and(|error| error.code == 1))
+        );
+    }
 }
 
 /// Identifies an unrouted `BidiAppend` first frame that starts a client-owned

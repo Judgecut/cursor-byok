@@ -49,6 +49,9 @@ where
         bytes = response.bytes() => bytes,
     }?;
     let payload = serde_json::from_slice::<serde_json::Value>(&bytes).unwrap_or_default();
+    if let Some(error) = super::json_upstream_error(Some(status.as_u16()), &payload) {
+        return Err(error);
+    }
     Err(Error::Upstream {
         status: Some(status.as_u16()),
         code: payload
