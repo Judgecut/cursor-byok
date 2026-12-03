@@ -140,7 +140,8 @@ export function CallTable({
   emptyText?: ReactNode;
 }) {
   const { currency, exchangeRate } = useCurrencyDisplay();
-  const rowRef = useCallHighlights(calls, queryKey, ready, animate);
+  const isFirstPage = (serverPagination?.page ?? 1) === 1;
+  const rowRef = useCallHighlights(calls, queryKey, ready, isFirstPage, animate);
   const columns: DataTableColumn<LlmCall>[] = [
     {
       key: "status",

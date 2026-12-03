@@ -3,10 +3,96 @@ import type { LlmCall } from "../../shared/api";
 
 const HIGHLIGHT_DURATION_MS = 10_000;
 
+export type CallHighlightSnapshot =
+{
+  signatures: Map<string, string>;
+  newestCreatedAtMs: number | null;
+};
+
 // Only data consumed by table cells and their tooltips belongs in this snapshot.
 function visibleSignature(call: LlmCall): string
 {
   return JSON.stringify([call.status, call.display_name, call.created_at_ms, call.model_id, call.call_kind, call.cost_status, call.cost_basis, call.assumed_cache_hit_rate_bps, call.estimated_cache_read_tokens, call.total_cost, call.input_cost, call.output_cost, call.cache_read_cost, call.cache_write_cost, call.cost_backfilled, call.reasoning_effort, call.performance.overall_tokens_per_second, call.performance.overall_reason, call.performance.tokens_per_second, call.performance.speed_status, call.performance.reason, call.performance.first_output_ms, call.performance.generation_ms, call.fast, call.route, call.finish_reason, call.http_status, call.input_tokens, call.output_tokens, call.total_tokens, call.cache_read_tokens, call.cache_write_tokens, call.reasoning_tokens, call.message_count, call.tool_count, call.detailed, call.error_kind, call.error_message, call.call_id, call.run_id, call.conversation_id, call.provider_call_index]);
+}
+
+export function createCallHighlightSnapshot(calls: readonly LlmCall[]): CallHighlightSnapshot
+{
+  const signatures = new Map<string, string>();
+  let newestCreatedAtMs: number | null = null;
+  for (const call of calls)
+  {
+    signatures.set(call.call_id, visibleSignature(call));
+    if (newestCreatedAtMs === null || call.created_at_ms > newestCreatedAtMs)
+    {
+      newestCreatedAtMs = call.created_at_ms;
+    }
+  }
+  return { signatures, newestCreatedAtMs };
+}
+
+export function detectHighlightedCallIds(
+  previous: CallHighlightSnapshot | null,
+  calls: readonly LlmCall[],
+  next: CallHighlightSnapshot,
+  isFirstPage: boolean,
+): Set<string>
+{
+  const highlighted = new Set<string>();
+  if (!previous)
+  {
+    return highlighted;
+  }
+
+  let lastKnownIndex = -1;
+  if (isFirstPage && previous.signatures.size > 0)
+  {
+    for (let index = calls.length - 1; index >= 0; index -= 1)
+    {
+      if (previous.signatures.has(calls[index].call_id))
+      {
+        lastKnownIndex = index;
+        break;
+      }
+    }
+  }
+
+  for (let index = 0; index < calls.length; index += 1)
+  {
+    const call = calls[index];
+    const id = call.call_id;
+    const previousSignature = previous.signatures.get(id);
+    if (previousSignature !== undefined)
+    {
+      if (previousSignature !== next.signatures.get(id))
+      {
+        highlighted.add(id);
+      }
+      continue;
+    }
+
+    if (!isFirstPage)
+    {
+      continue;
+    }
+
+    if (previous.signatures.size === 0)
+    {
+      highlighted.add(id);
+    }
+    else if (lastKnownIndex !== -1)
+    {
+      if (index < lastKnownIndex)
+      {
+        highlighted.add(id);
+      }
+    }
+    else if (previous.newestCreatedAtMs !== null && call.created_at_ms >= previous.newestCreatedAtMs)
+    {
+      highlighted.add(id);
+    }
+  }
+
+  return highlighted;
 }
 
 type HighlightRow =
@@ -25,8 +111,8 @@ function cancelAnimation(row: HighlightRow)
   {
     window.clearTimeout(row.staticTimer);
     row.staticTimer = null;
-    row.node?.style.removeProperty("--call-update-strength");
   }
+  row.node?.style.removeProperty("--call-update-strength");
   row.animation?.cancel();
   row.animation = null;
   row.animatedAt = null;
@@ -68,12 +154,12 @@ function animateRow(row: HighlightRow, now: number, reducedMotion: boolean)
   row.animation.currentTime = elapsed;
 }
 
-export function useCallHighlights(calls: LlmCall[], queryKey: string, ready: boolean, animate?: boolean): (call: LlmCall) => RefCallback<HTMLTableRowElement>
+export function useCallHighlights(calls: LlmCall[], queryKey: string, ready: boolean, isFirstPage: boolean, animate?: boolean): (call: LlmCall) => RefCallback<HTMLTableRowElement>
 {
   const motionPreference = useRef(animate);
   motionPreference.current = animate;
   const rows = useRef(new Map<string, HighlightRow>());
-  const snapshot = useRef<{ queryKey: string; signatures: Map<string, string> | null }>({ queryKey, signatures: null });
+  const snapshot = useRef<{ queryKey: string; data: CallHighlightSnapshot | null }>({ queryKey, data: null });
 
   const rowRef = useCallback((call: LlmCall): RefCallback<HTMLTableRowElement> =>
   {
@@ -114,7 +200,7 @@ export function useCallHighlights(calls: LlmCall[], queryKey: string, ready: boo
     const now = Date.now();
     if (snapshot.current.queryKey !== queryKey)
     {
-      snapshot.current = { queryKey, signatures: null };
+      snapshot.current = { queryKey, data: null };
       for (const row of rows.current.values())
       {
         cancelAnimation(row);
@@ -124,22 +210,22 @@ export function useCallHighlights(calls: LlmCall[], queryKey: string, ready: boo
 
     if (ready)
     {
-      const previous = snapshot.current.signatures;
-      const signatures = new Map(calls.map((call) => [call.call_id, visibleSignature(call)]));
+      const next = createCallHighlightSnapshot(calls);
+      const highlightedIds = detectHighlightedCallIds(snapshot.current.data, calls, next, isFirstPage);
       for (const [id, row] of rows.current)
       {
-        if (!signatures.has(id))
+        if (!next.signatures.has(id))
         {
           cancelAnimation(row);
           rows.current.delete(id);
           continue;
         }
-        if (previous && previous.get(id) !== signatures.get(id))
+        if (highlightedIds.has(id))
         {
           row.highlightedAt = now;
         }
       }
-      snapshot.current.signatures = signatures;
+      snapshot.current.data = next;
     }
 
     const reducedMotion = animate === undefined ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : !animate;

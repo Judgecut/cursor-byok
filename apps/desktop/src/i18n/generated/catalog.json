@@ -362,7 +362,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 203,
+          "line": 204,
           "column": 15
         },
         {
@@ -479,7 +479,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 262,
+          "line": 354,
           "column": 9
         },
         {
@@ -641,12 +641,12 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 240,
+          "line": 241,
           "column": 72
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 273,
+          "line": 274,
           "column": 51
         }
       ]
@@ -733,7 +733,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 262,
+          "line": 263,
           "column": 15
         }
       ]
@@ -1360,6 +1360,21 @@
         }
       ]
     },
+    "1a6e1258000abdc9": {
+      "source": "可设置为 {min}–{max} 秒，仅在调用详细页处于当前页面且窗口聚焦时自动刷新，重新聚焦时会立即刷新一次。",
+      "kind": "template",
+      "placeholders": [
+        "min",
+        "max"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/SettingsPage.tsx",
+          "line": 71,
+          "column": 29
+        }
+      ]
+    },
     "1aa65c55c6cc6163": {
       "source": "设备验证码",
       "kind": "text",
@@ -1918,21 +1933,6 @@
         }
       ]
     },
-    "25aad96747109321": {
-      "source": "可设置为 {min}–{max} 秒，仅在调用详细页可见时自动刷新。",
-      "kind": "template",
-      "placeholders": [
-        "min",
-        "max"
-      ],
-      "refs": [
-        {
-          "file": "features/settings/SettingsPage.tsx",
-          "line": 71,
-          "column": 29
-        }
-      ]
-    },
     "2679ba0cf68df3f9": {
       "source": "上游未上报缓存读取；计费按 {rate}% 缓存命中率估算",
       "kind": "template",
@@ -2344,7 +2344,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 272,
+          "line": 273,
           "column": 15
         }
       ]
@@ -3809,7 +3809,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 263,
+          "line": 355,
           "column": 9
         },
         {
@@ -4444,7 +4444,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 260,
+          "line": 352,
           "column": 7
         },
         {
@@ -5182,7 +5182,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 147,
+          "line": 148,
           "column": 15
         },
         {
@@ -5356,7 +5356,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 310,
+          "line": 402,
           "column": 31
         },
         {
@@ -5395,7 +5395,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 267,
+          "line": 268,
           "column": 15
         }
       ]
@@ -6844,12 +6844,12 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 246,
+          "line": 247,
           "column": 48
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 252,
+          "line": 253,
           "column": 44
         }
       ]
@@ -7025,7 +7025,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 161,
+          "line": 162,
           "column": 15
         },
         {
@@ -7154,7 +7154,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 244,
+          "line": 245,
           "column": 15
         }
       ]
@@ -7864,7 +7864,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 185,
+          "line": 186,
           "column": 15
         },
         {
@@ -8644,12 +8644,12 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 316,
+          "line": 317,
           "column": 32
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 319,
+          "line": 320,
           "column": 25
         },
         {
@@ -8760,7 +8760,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 167,
+          "line": 168,
           "column": 15
         },
         {
@@ -8844,7 +8844,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 190,
+          "line": 191,
           "column": 15
         }
       ]
@@ -9372,12 +9372,12 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 240,
+          "line": 241,
           "column": 63
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 273,
+          "line": 274,
           "column": 42
         }
       ]
@@ -9560,7 +9560,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 250,
+          "line": 251,
           "column": 15
         },
         {
@@ -10423,7 +10423,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 173,
+          "line": 174,
           "column": 15
         },
         {
@@ -11174,7 +11174,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 179,
+          "line": 180,
           "column": 15
         },
         {
@@ -12001,7 +12001,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 313,
+          "line": 314,
           "column": 15
         },
         {

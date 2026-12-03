@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useKeepAliveContext } from "keepalive-for-react";
 import { useI18n } from "../../i18n/store";
 import {
@@ -135,35 +137,125 @@ export function CallsPage() {
       return;
     }
     const controller = new AbortController();
+    let disposed = false;
     let pending = false;
+    let intervalId: number | null = null;
+    let windowFocused = typeof document === "undefined" ? true : document.hasFocus();
+    let pageVisible = typeof document === "undefined" ? true : document.visibilityState === "visible";
+    let pollingActive = windowFocused && pageVisible;
+    let unlistenFocus: (() => void | Promise<void>) | null = null;
 
     const refresh = async (showLoading: boolean) =>
     {
-      if (pending)
+      if (pending || controller.signal.aborted)
       {
         return;
       }
       pending = true;
-      await loadCalls(controller.signal, showLoading);
-      pending = false;
-    };
-    const refreshIfVisible = () =>
-    {
-      if (document.visibilityState === "visible")
+      try
       {
-        void refresh(false);
+        await loadCalls(controller.signal, showLoading);
+      }
+      finally
+      {
+        pending = false;
       }
     };
+    const stopPolling = () =>
+    {
+      if (intervalId !== null)
+      {
+        window.clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
+    const startPolling = () =>
+    {
+      stopPolling();
+      intervalId = window.setInterval(() =>
+      {
+        void refresh(false);
+      }, callsRefreshIntervalSeconds * 1_000);
+    };
+    const syncPolling = (refreshOnResume: boolean) =>
+    {
+      const nextActive = windowFocused && pageVisible;
+      if (nextActive === pollingActive)
+      {
+        return;
+      }
+      pollingActive = nextActive;
+      if (pollingActive)
+      {
+        if (refreshOnResume)
+        {
+          void refresh(false);
+        }
+        startPolling();
+      }
+      else
+      {
+        stopPolling();
+      }
+    };
+    const handleWindowFocus = () =>
+    {
+      windowFocused = true;
+      syncPolling(true);
+    };
+    const handleWindowBlur = () =>
+    {
+      windowFocused = false;
+      syncPolling(false);
+    };
+    const handleVisibilityChange = () =>
+    {
+      pageVisible = document.visibilityState === "visible";
+      syncPolling(pageVisible);
+    };
+
     void refresh(true);
-    const interval = window.setInterval(refreshIfVisible, callsRefreshIntervalSeconds * 1_000);
-    window.addEventListener("focus", refreshIfVisible);
-    document.addEventListener("visibilitychange", refreshIfVisible);
+    if (pollingActive)
+    {
+      startPolling();
+    }
+    window.addEventListener("focus", handleWindowFocus);
+    window.addEventListener("blur", handleWindowBlur);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    if (isTauri())
+    {
+      void getCurrentWindow().onFocusChanged(({ payload }) =>
+      {
+        if (disposed)
+        {
+          return;
+        }
+        windowFocused = payload;
+        syncPolling(payload);
+      }).then((stop) =>
+      {
+        if (disposed)
+        {
+          void stop();
+        }
+        else
+        {
+          unlistenFocus = stop;
+        }
+      }).catch(() => {});
+    }
     return () =>
     {
+      disposed = true;
       controller.abort();
-      window.clearInterval(interval);
-      window.removeEventListener("focus", refreshIfVisible);
-      document.removeEventListener("visibilitychange", refreshIfVisible);
+      stopPolling();
+      window.removeEventListener("focus", handleWindowFocus);
+      window.removeEventListener("blur", handleWindowBlur);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (unlistenFocus)
+      {
+        void unlistenFocus();
+      }
     };
   }, [active, callsRefreshIntervalSeconds, loadCalls, manualRefreshTick, refreshTick]);
 

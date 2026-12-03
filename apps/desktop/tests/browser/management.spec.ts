@@ -491,7 +491,8 @@ test("refreshes call history at the saved interval while the page is active", as
   let callsRequests = 0;
   page.on("requestfinished", (request) =>
   {
-    if (new URL(request.url()).pathname.endsWith("/api/llm-calls"))
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/api/llm-calls") && url.searchParams.get("limit") === "100")
     {
       callsRequests += 1;
     }
@@ -509,6 +510,134 @@ test("refreshes call history at the saved interval while the page is active", as
   expect(callsRequests).toBe(2);
   await page.reload();
   await expect(interval).toHaveValue("10");
+});
+
+test("pauses call history polling when unfocused or hidden, refreshes once on focus, and resumes interval while focused", async ({ page }) =>
+{
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1_000));
+
+  let callsRequests = 0;
+  page.on("requestfinished", (request) =>
+  {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/api/llm-calls") && url.searchParams.get("limit") === "100")
+    {
+      callsRequests += 1;
+    }
+  });
+
+  await page.goto("#/calls");
+  await expect.poll(() => callsRequests).toBe(1);
+
+  await page.clock.runFor(5_000);
+  await expect.poll(() => callsRequests).toBe(2);
+
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await page.clock.runFor(20_000);
+  expect(callsRequests).toBe(2);
+
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => callsRequests).toBe(3);
+
+  await page.clock.runFor(4_999);
+  expect(callsRequests).toBe(3);
+  await page.clock.runFor(1);
+  await expect.poll(() => callsRequests).toBe(4);
+
+  await page.evaluate(() =>
+  {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.clock.runFor(15_000);
+  expect(callsRequests).toBe(4);
+
+  await page.evaluate(() =>
+  {
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => callsRequests).toBe(5);
+
+  await page.clock.runFor(5_000);
+  await expect.poll(() => callsRequests).toBe(6);
+});
+
+test("highlights only truly new or updated calls and never highlights rows shifted across pages", async ({ page, management }) =>
+{
+  const makeCall = (id: string, createdAtMs: number, status: "completed" | "running" = "completed") => ({
+    ...management.call.call,
+    call_id: id,
+    run_id: `run-${id}`,
+    conversation_id: `conv-${id}`,
+    created_at_ms: createdAtMs,
+    status,
+    output_tokens: status === "running" ? null : 100,
+    total_tokens: status === "running" ? null : 300,
+  });
+
+  let dataset = Array.from({ length: 25 }, (_, index) =>
+    makeCall(`call-${String(25 - index).padStart(2, "0")}`, 1_800_000_000_000 + (25 - index) * 1_000, index === 22 ? "running" : "completed"),
+  );
+
+  await page.route("**/__byok-api__/api/llm-calls*", async (route) =>
+  {
+    const url = new URL(route.request().url());
+    const limit = Number(url.searchParams.get("limit") ?? "100");
+    const offset = Number(url.searchParams.get("offset") ?? "0");
+    await route.fulfill({ json: { items: dataset.slice(offset, offset + limit), total: dataset.length } });
+  });
+
+  await page.goto("#/calls");
+  await page.getByRole("button", { name: "Items per page", exact: true }).click();
+  await page.getByRole("option", { name: "20 per page", exact: true }).click();
+  await expect(page.getByText("Page 1 of 2", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
+  await expect(page.getByText("call-05", { exact: true })).toBeVisible();
+
+  const rowAnimations = async (callId: string) =>
+    page.locator("tbody tr", { hasText: callId }).evaluate((row) => row.getAnimations().length);
+
+  expect(await rowAnimations("call-05")).toBe(0);
+  expect(await rowAnimations("call-03")).toBe(0);
+
+  // Prepend 2 new calls so call-07 and call-06 shift onto Page 2, and complete call-03 on Page 2.
+  dataset = [
+    makeCall("call-27", 1_800_000_027_000),
+    makeCall("call-26", 1_800_000_026_000),
+    ...dataset.map((item) => item.call_id === "call-03" ? makeCall("call-03", item.created_at_ms, "completed") : item),
+  ];
+
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  await expect(page.getByText("call-07", { exact: true })).toBeVisible();
+  expect(await rowAnimations("call-07")).toBe(0);
+  expect(await rowAnimations("call-06")).toBe(0);
+  expect(await rowAnimations("call-05")).toBe(0);
+  expect(await rowAnimations("call-03")).toBe(1);
+
+  await page.getByRole("button", { name: "Previous page", exact: true }).click();
+  await expect(page.getByText("Page 1 of 2", { exact: true })).toBeVisible();
+  await expect(page.getByText("call-27", { exact: true })).toBeVisible();
+  expect(await rowAnimations("call-27")).toBe(0);
+
+  // Prepend call-28 and remove call-09 + call-08 so call-07 slides onto the bottom of Page 1.
+  dataset = [
+    makeCall("call-28", 1_800_000_028_000),
+    ...dataset.filter((item) => item.call_id !== "call-09" && item.call_id !== "call-08"),
+  ];
+
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  await expect(page.getByText("call-28", { exact: true })).toBeVisible();
+  await expect(page.getByText("call-07", { exact: true })).toBeVisible();
+  expect(await rowAnimations("call-28")).toBe(1);
+  expect(await rowAnimations("call-07")).toBe(0);
 });
 
 test("stores each display currency rate independently and shares selection with the overview", async ({ page, management }) =>

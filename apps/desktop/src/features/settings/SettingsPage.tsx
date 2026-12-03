@@ -68,7 +68,7 @@ function CallsRefreshSetting()
     <div className={styles.refreshIntervalRow}>
       <div className={styles.refreshIntervalText}>
         <label htmlFor={inputId}>{t("调用详细自动刷新间隔（秒）")}</label>
-        <small id={hintId}>{t("可设置为 {min}–{max} 秒，仅在调用详细页可见时自动刷新。", { min: MIN_CALLS_REFRESH_INTERVAL_SECONDS, max: MAX_CALLS_REFRESH_INTERVAL_SECONDS })}</small>
+        <small id={hintId}>{t("可设置为 {min}–{max} 秒，仅在调用详细页处于当前页面且窗口聚焦时自动刷新，重新聚焦时会立即刷新一次。", { min: MIN_CALLS_REFRESH_INTERVAL_SECONDS, max: MAX_CALLS_REFRESH_INTERVAL_SECONDS })}</small>
       </div>
       <form className={styles.refreshIntervalForm} onSubmit={(event) =>
       {
