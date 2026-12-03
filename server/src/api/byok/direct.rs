@@ -109,9 +109,6 @@ impl NativeForwarder {
                 upstream_headers.append(name, value.clone());
             }
         }
-        if model.custom_headers_enabled {
-            upstream_headers.extend(custom_headers(&model.custom_headers, &call_id)?);
-        }
         match protocol {
             Protocol::Messages => {
                 upstream_headers.insert(
@@ -134,6 +131,9 @@ impl NativeForwarder {
                         })?,
                 );
             }
+        }
+        if model.custom_headers_enabled {
+            upstream_headers.extend(custom_headers(&model.custom_headers, &call_id)?);
         }
         let logged_headers = upstream_headers
             .iter()
@@ -325,20 +325,46 @@ impl NativeSummary {
         .map(|usage| crate::provider::native_usage(protocol.provider_type(), usage));
         if let Some(usage) = usage {
             let current = self.usage.get_or_insert_default();
-            for (target, incoming) in [
-                (&mut current.input_tokens, usage.input_tokens),
-                (
-                    &mut current.context_input_tokens,
-                    usage.context_input_tokens,
-                ),
-                (&mut current.output_tokens, usage.output_tokens),
-                (&mut current.total_tokens, usage.total_tokens),
-                (&mut current.cache_read_tokens, usage.cache_read_tokens),
-                (&mut current.cache_write_tokens, usage.cache_write_tokens),
-                (&mut current.reasoning_tokens, usage.reasoning_tokens),
-            ] {
-                if incoming.is_some() {
-                    *target = incoming;
+            if matches!(protocol, Protocol::Messages) {
+                for (target, incoming) in [
+                    (&mut current.input_tokens, usage.input_tokens),
+                    (
+                        &mut current.context_input_tokens,
+                        usage.context_input_tokens,
+                    ),
+                    (&mut current.output_tokens, usage.output_tokens),
+                    (&mut current.total_tokens, usage.total_tokens),
+                    (&mut current.cache_read_tokens, usage.cache_read_tokens),
+                    (&mut current.cache_write_tokens, usage.cache_write_tokens),
+                    (&mut current.reasoning_tokens, usage.reasoning_tokens),
+                ] {
+                    if let Some(incoming) = incoming {
+                        *target = Some(target.map_or(incoming, |existing| existing.max(incoming)));
+                    }
+                }
+                if let Some(total) = current
+                    .context_input_tokens
+                    .zip(current.output_tokens)
+                    .and_then(|(input, output)| input.checked_add(output))
+                {
+                    current.total_tokens = Some(total);
+                }
+            } else {
+                for (target, incoming) in [
+                    (&mut current.input_tokens, usage.input_tokens),
+                    (
+                        &mut current.context_input_tokens,
+                        usage.context_input_tokens,
+                    ),
+                    (&mut current.output_tokens, usage.output_tokens),
+                    (&mut current.total_tokens, usage.total_tokens),
+                    (&mut current.cache_read_tokens, usage.cache_read_tokens),
+                    (&mut current.cache_write_tokens, usage.cache_write_tokens),
+                    (&mut current.reasoning_tokens, usage.reasoning_tokens),
+                ] {
+                    if incoming.is_some() {
+                        *target = incoming;
+                    }
                 }
             }
         }
@@ -614,5 +640,44 @@ mod tests {
             ),
             Some(false)
         );
+    }
+
+    #[test]
+    fn messages_usage_merges_with_max_and_recomputes_total_tokens() {
+        let mut summary = NativeSummary::default();
+        summary.observe(
+            Protocol::Messages,
+            &json!({
+                "type": "message_start",
+                "message": {
+                    "usage": {
+                        "input_tokens": 120,
+                        "cache_read_input_tokens": 800,
+                        "cache_creation_input_tokens": 80,
+                        "output_tokens": 1
+                    }
+                }
+            }),
+        );
+        summary.observe(
+            Protocol::Messages,
+            &json!({
+                "type": "message_delta",
+                "delta": { "stop_reason": "end_turn" },
+                "usage": {
+                    "input_tokens": 0,
+                    "cache_read_input_tokens": 0,
+                    "output_tokens": 50
+                }
+            }),
+        );
+
+        let usage = summary.usage.expect("merged usage");
+        assert_eq!(usage.input_tokens, Some(120));
+        assert_eq!(usage.cache_read_tokens, Some(800));
+        assert_eq!(usage.cache_write_tokens, Some(80));
+        assert_eq!(usage.context_input_tokens, Some(1_000));
+        assert_eq!(usage.output_tokens, Some(50));
+        assert_eq!(usage.total_tokens, Some(1_050));
     }
 }

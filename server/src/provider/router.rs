@@ -86,12 +86,12 @@ impl Provider for ProviderRouter {
                     let configured_params = extra_params.as_object_mut().ok_or_else(|| Error::Config("model extra params must be an object".into()))?;
                     let request_params = routed.request.model.extra_params.as_object().ok_or_else(|| Error::Protocol("request extra params must be an object".into()))?;
                     configured_params.extend(request_params.iter().map(|(name, value)| (name.clone(), value.clone())));
-                    if provider_type == ProviderType::Anthropic
-                    {
-                        if let Some(stop) = configured_params.remove("stop")
-                        {
+                    if provider_type == ProviderType::Anthropic {
+                        if let Some(stop) = configured_params.remove("stop") {
                             configured_params.insert("stop_sequences".into(), stop);
                         }
+                    } else if provider_type == ProviderType::OpenAiResponses {
+                        configured_params.remove("stop");
                     }
                     routed.request.model.extra_params = extra_params;
                     routed.request.model.model_id = model.model_id.clone();

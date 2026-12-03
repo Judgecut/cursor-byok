@@ -58,6 +58,22 @@ fn api_error(status: StatusCode, message: impl std::fmt::Display) -> Response {
     (status, Json(json!({"error":{"message":message.to_string(),"type":if status.is_client_error() { "invalid_request_error" } else { "server_error" }}}))).into_response()
 }
 
+fn upstream_api_error(error: Error) -> Response {
+    match error {
+        Error::Protocol(message) => api_error(StatusCode::BAD_REQUEST, message),
+        Error::Egress { status, .. } => api_error(status, error),
+        Error::Upstream {
+            status: Some(code),
+            message,
+            ..
+        } => api_error(
+            StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_GATEWAY),
+            message,
+        ),
+        other => api_error(StatusCode::BAD_GATEWAY, other),
+    }
+}
+
 async fn authorized(
     state: &ApiState,
     headers: &HeaderMap,
@@ -188,7 +204,7 @@ async fn generate(
     let invocation = ModelInvocation {
         call_id: id.clone(),
         run_id: id.clone(),
-        conversation_id: id.clone(),
+        conversation_id: parsed.cache_key.unwrap_or_else(|| id.clone()),
         provider_call_index: 0,
         origin: CallOrigin::Run,
         request,
@@ -196,13 +212,14 @@ async fn generate(
     let cancellation = CancellationToken::new();
     let stream = state.provider.stream(invocation, cancellation.clone());
     if parsed.stream {
-        output::streamed(protocol, stream, cancellation, id, parsed.public_model_id)
+        match output::streamed(protocol, stream, cancellation, id, parsed.public_model_id).await {
+            Ok(response) => response,
+            Err(error) => upstream_api_error(error),
+        }
     } else {
         match output::complete(protocol, stream, &id, &parsed.public_model_id).await {
             Ok(response) => response.into_response(),
-            Err(Error::Protocol(message)) => api_error(StatusCode::BAD_REQUEST, message),
-            Err(error @ Error::Egress { status, .. }) => api_error(status, error),
-            Err(error) => api_error(StatusCode::BAD_GATEWAY, error),
+            Err(error) => upstream_api_error(error),
         }
     }
 }

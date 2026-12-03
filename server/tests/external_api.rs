@@ -1083,3 +1083,181 @@ async fn matching_http_protocols_forward_native_requests_and_responses() {
     server.abort();
     drop(directory);
 }
+
+#[tokio::test]
+async fn streaming_upstream_handshake_error_preserves_http_status() {
+    let (router, provider, store, _directory) = setup().await;
+    store
+        .set_external_api_settings(ExternalApiSettings {
+            enabled: true,
+            api_key: "secret".into(),
+        })
+        .await
+        .unwrap();
+    provider.push_error(cursor_server::Error::Upstream {
+        status: Some(429),
+        code: Some("rate_limit".into()),
+        message: "rate limited".into(),
+    });
+    let (status, body) = send(
+        router,
+        "POST",
+        "/byok/v1/responses",
+        Some("secret"),
+        json!({"model":"work/qwen/model","input":"hello","stream":true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert!(body.contains("rate limited"), "{body}");
+}
+
+#[tokio::test]
+async fn cross_protocol_forwards_thinking_and_reindexes_nonzero_tools() {
+    let (router, provider, store, _directory) = setup().await;
+    store
+        .set_external_api_settings(ExternalApiSettings {
+            enabled: true,
+            api_key: "secret".into(),
+        })
+        .await
+        .unwrap();
+    provider.push(vec![
+        ModelEvent::ThinkingStart,
+        ModelEvent::ThinkingDelta("reasoning step".into()),
+        ModelEvent::ThinkingEnd,
+        ModelEvent::TextStart,
+        ModelEvent::TextDelta("answer".into()),
+        ModelEvent::TextEnd,
+        ModelEvent::ToolCallStart {
+            index: 2,
+            call_id: "call_2".into(),
+            name: "lookup".into(),
+        },
+        ModelEvent::ToolCallArgumentsDelta {
+            index: 2,
+            delta: "{\"q\":1}".into(),
+        },
+        ModelEvent::ToolCallEnd { index: 2 },
+        ModelEvent::Done(FinishReason::ToolUse),
+    ]);
+    let (status, body) = send(
+        router,
+        "POST",
+        "/byok/v1/messages",
+        Some("secret"),
+        json!({
+            "model": "work/qwen/model",
+            "max_tokens": 100,
+            "stream": true,
+            "messages": [{"role":"user","content":"hello"}]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("reasoning step"), "{body}");
+    assert!(body.contains("\"index\":2"), "{body}");
+    assert!(body.contains("lookup"), "{body}");
+}
+
+#[tokio::test]
+async fn native_passthrough_custom_headers_override_default_auth() {
+    let (_directory, store) = fixtures::temp_store().await;
+    store
+        .set_external_api_settings(ExternalApiSettings {
+            enabled: true,
+            api_key: "secret".into(),
+        })
+        .await
+        .unwrap();
+    let runtime = PluginRuntime::managed().unwrap();
+    let plugins = PluginRegistry::managed(store.clone(), runtime, "0.1.0".into()).unwrap();
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<HeaderMap>();
+    let upstream = Router::new().route(
+        "/{*path}",
+        post(move |headers: HeaderMap| {
+            let sender = sender.clone();
+            async move {
+                sender.send(headers).unwrap();
+                Json(json!({"id":"ok","object":"chat.completion","choices":[]})).into_response()
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+
+    let mut provider_cfg = provider_input("custom", &format!("http://127.0.0.1:{port}/byok/v1"));
+    provider_cfg.custom_headers_enabled = true;
+    provider_cfg.custom_headers = json!({"authorization": "Bearer custom-override"});
+    let created_provider = store.create_provider(&provider_cfg).await.unwrap();
+    let mut model = model_input(&created_provider.provider_id);
+    model.model_id = "native-model".into();
+    store.create_model(&model).await.unwrap();
+
+    let router = byok::router(
+        store.clone(),
+        plugins,
+        Arc::new(fake_provider::FakeProvider::default()),
+        Some(byok::NativeForwarder::new(
+            store.clone(),
+            NetworkClients::new(store),
+            Duration::from_secs(10),
+            Duration::from_secs(10),
+        )),
+    );
+    let (status, body) = send(
+        router,
+        "POST",
+        "/byok/v1/chat/completions",
+        Some("secret"),
+        json!({"model":"custom/native-model","messages":[{"role":"user","content":"hi"}]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let headers = receiver.recv().await.unwrap();
+    assert_eq!(headers[header::AUTHORIZATION], "Bearer custom-override");
+    server.abort();
+}
+
+#[tokio::test]
+async fn responses_parallel_tool_calls_and_reasoning_bridge_to_single_assistant_turn() {
+    let (router, provider, store, _directory) = setup().await;
+    store
+        .set_external_api_settings(ExternalApiSettings {
+            enabled: true,
+            api_key: "secret".into(),
+        })
+        .await
+        .unwrap();
+    provider.push(vec![
+        ModelEvent::TextDelta("done".into()),
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+    let (status, body) = send(
+        router,
+        "POST",
+        "/byok/v1/responses",
+        Some("secret"),
+        json!({
+            "model": "work/qwen/model",
+            "input": [
+                {"role": "developer", "content": [{"type": "input_text", "text": "Be brief"}]},
+                {"role": "user", "content": [{"type": "input_text", "text": "run tools"}]},
+                {"type": "reasoning", "id": "rs_1", "summary": []},
+                {"type": "function_call", "call_id": "c1", "name": "lookup", "arguments": "{\"a\":1}"},
+                {"type": "function_call", "call_id": "c2", "name": "lookup", "arguments": "{\"b\":2}"},
+                {"type": "function_call_output", "call_id": "c1", "output": "r1"},
+                {"type": "function_call_output", "call_id": "c2", "output": "r2"}
+            ]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let req = &provider.requests()[0];
+    assert_eq!(req.prompt.instructions, "Be brief");
+    assert_eq!(req.history.len(), 4);
+    let ProjectedContent::Assistant { calls, .. } = &req.history[1].content else {
+        panic!("expected merged assistant turn");
+    };
+    assert_eq!(calls.len(), 2);
+}
