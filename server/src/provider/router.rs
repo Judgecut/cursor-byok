@@ -54,7 +54,13 @@ impl Provider for ProviderRouter {
         let plugins = self.plugins.clone();
         let clients = self.clients.clone();
         let request_timeout = self.request_timeout;
-        let stream_idle_timeout = self.stream_idle_timeout;
+        let stream_idle_timeout = invocation
+            .request
+            .model
+            .stream_idle_timeout
+            .map_or(self.stream_idle_timeout, |limit| {
+                limit.min(self.stream_idle_timeout)
+            });
         Box::pin(try_stream! {
             let selected = invocation.request.model.model_id.clone();
             // 两条分支只负责装配 Recorder 与 Provider 流;
@@ -178,6 +184,7 @@ impl Provider for ProviderRouter {
                         );
                         recorder.mark_stream_ended().await;
                         recorder.failed(&error).await?;
+                        cancellation.cancel();
                         Err(error)?;
                     }
                 }

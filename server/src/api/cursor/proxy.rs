@@ -5,6 +5,7 @@ use axum::{
     http::{header, Request, Response},
 };
 use http_body::Body as _;
+use std::error::Error as _;
 
 use crate::{
     cursor_request_log::{
@@ -16,6 +17,7 @@ use crate::{
 
 const CURSOR_UPSTREAM: &str = "https://api2.cursor.sh";
 pub const UPSTREAM_URL_HEADER: &str = "x-server-upstream-url";
+const MAX_BUFFERED_BODY_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct CursorProxy {
@@ -177,15 +179,13 @@ pub async fn forward_buffered(
         header::ACCEPT_ENCODING,
         axum::http::HeaderValue::from_static("identity"),
     );
-    let body = match to_bytes(body, usize::MAX).await {
+    let body = match read_request_body(body).await {
         Ok(body) => body,
         Err(error) => {
             if let Some(tracker) = &tracker {
                 tracker.finish(Some("request_body"), None, None);
             }
-            return Err(crate::Error::Protocol(format!(
-                "cannot read request body: {error}"
-            )));
+            return Err(error);
         }
     };
     let client = observed_client(proxy, &tracker).await?;
@@ -206,28 +206,50 @@ pub async fn forward_buffered(
     }
     let mut headers = upstream.headers().clone();
     remove_hop_by_hop_headers(&mut headers);
-    let body = if let Some(tracker) = &tracker {
-        let mut bytes = bytes::BytesMut::new();
-        while let Some(chunk) = upstream
-            .chunk()
-            .await
-            .inspect_err(|error| record_forward_error(Some(tracker), error, "response_body"))?
-        {
+    let mut bytes = bytes::BytesMut::new();
+    while let Some(chunk) = upstream
+        .chunk()
+        .await
+        .inspect_err(|error| record_forward_error(tracker.as_ref(), error, "response_body"))?
+    {
+        if let Some(tracker) = &tracker {
             tracker.count_bytes(TrafficDirection::Download, chunk.len());
-            bytes.extend_from_slice(&chunk);
         }
-        bytes.freeze()
-    } else {
-        upstream.bytes().await?
-    };
+        if chunk.len() > MAX_BUFFERED_BODY_BYTES - bytes.len() {
+            if let Some(tracker) = &tracker {
+                tracker.finish(Some("response_body_limit"), None, None);
+            }
+            return Err(crate::Error::Provider(format!(
+                "Cursor upstream response body exceeds {MAX_BUFFERED_BODY_BYTES} bytes"
+            )));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
     if let Some(tracker) = tracker {
         tracker.finish(None, None, None);
     }
     Ok(BufferedResponse {
         status,
         headers,
-        body,
+        body: bytes.freeze(),
     })
+}
+
+pub(crate) async fn read_request_body(body: Body) -> Result<Bytes> {
+    to_bytes(body, MAX_BUFFERED_BODY_BYTES)
+        .await
+        .map_err(|error| {
+            if error
+                .source()
+                .is_some_and(|source| source.is::<http_body_util::LengthLimitError>())
+            {
+                crate::Error::CursorBodyTooLarge {
+                    limit: MAX_BUFFERED_BODY_BYTES,
+                }
+            } else {
+                crate::Error::Protocol(format!("cannot read request body: {error}"))
+            }
+        })
 }
 
 fn forward_tracker(parts: &axum::http::request::Parts, url: &str) -> Option<Tracker> {
@@ -341,12 +363,63 @@ fn remove_hop_by_hop_headers(headers: &mut axum::http::HeaderMap) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn buffered_request_limit_applies_to_streamed_bodies() {
+        let chunk = Bytes::from(vec![0; 1024 * 1024]);
+        let chunks = futures_util::stream::iter(
+            (0..33).map(move |_| Ok::<_, std::convert::Infallible>(chunk.clone())),
+        );
+        let body = Body::from_stream(chunks);
+        assert!(matches!(
+            read_request_body(body).await,
+            Err(crate::Error::CursorBodyTooLarge {
+                limit: MAX_BUFFERED_BODY_BYTES
+            })
+        ));
+    }
     use crate::{
         cursor_request_log::{receive_link, CursorRequestLogs, LINK_HEADER},
         store::{cursor_requests::RequestLogFilter, Store},
     };
     use axum::{http::Method, middleware, routing::post, Router};
     use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn buffered_response_has_a_limit_but_the_streaming_path_forwards_all_chunks() {
+        let store = Store::connect("sqlite::memory:").await.unwrap();
+        let upstream = Router::new().route(
+            "/chunks",
+            post(|| async {
+                let chunk = Bytes::from(vec![0; 1024 * 1024]);
+                Body::from_stream(futures_util::stream::iter(
+                    (0..33).map(move |_| Ok::<_, std::convert::Infallible>(chunk.clone())),
+                ))
+            }),
+        );
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+        let proxy = CursorProxy::with_upstream(
+            crate::network::NetworkClients::new(store),
+            format!("http://{address}"),
+        );
+        let request = || Request::post("/chunks").body(Body::empty()).unwrap();
+        assert!(
+            matches!(forward_buffered(&proxy, request()).await, Err(crate::Error::Provider(message)) if message.contains("upstream response body exceeds"))
+        );
+
+        let mut body = forward(Extension(proxy), request())
+            .await
+            .unwrap()
+            .into_body();
+        let mut bytes = 0;
+        while let Some(frame) = http_body_util::BodyExt::frame(&mut body).await {
+            bytes += frame.unwrap().into_data().unwrap().len();
+        }
+        assert_eq!(bytes, 33 * 1024 * 1024);
+        server.abort();
+    }
 
     #[tokio::test]
     async fn cursor_request_logs_link_multiple_backend_forwards_and_reject_replays() {

@@ -15,6 +15,7 @@ pub(super) fn failure(error: &Error) -> (i32, pb::InferenceStreamError) {
             }
             Some("max_output_tokens" | "output_token_limit_exceeded") => (8, 3),
             Some("INVALID_ARGUMENT" | "400") if google_input_limit(message) => (8, 2),
+            Some("INVALID_ARGUMENT" | "400") => (3, 1),
             Some("rate_limit_exceeded" | "rate_limit_error" | "RESOURCE_EXHAUSTED" | "429") => {
                 (8, 4)
             }
@@ -23,6 +24,7 @@ pub(super) fn failure(error: &Error) -> (i32, pb::InferenceStreamError) {
             Some("overloaded_error" | "UNAVAILABLE") => (14, 7),
             Some("content_filter" | "content_policy_violation") => (7, 8),
             _ => match status {
+                Some(400) => (3, 1),
                 Some(401) => (16, 5),
                 Some(403) => (7, 6),
                 Some(429) => (8, 4),
@@ -94,6 +96,19 @@ mod tests {
             !failure(&google("INVALID_ARGUMENT", "unknown generation parameter"))
                 .1
                 .is_input_token_limit_error
+        );
+        assert_eq!(
+            failure(&google("INVALID_ARGUMENT", "unknown generation parameter")).0,
+            3
+        );
+        assert_eq!(
+            failure(&Error::Upstream {
+                status: Some(400),
+                code: None,
+                message: "invalid request".into()
+            })
+            .0,
+            3
         );
     }
 }

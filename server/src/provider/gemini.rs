@@ -28,6 +28,7 @@ use super::{
 };
 
 const REPLAY_KIND: &str = "gemini";
+const GEMINI_CONTINUE_TEXT: &str = "Continue.";
 
 pub struct GeminiProvider {
     client: reqwest::Client,
@@ -443,6 +444,7 @@ fn thinking_level(model: &str, effort: &str) -> Option<&'static str> {
 fn gemini_contents(messages: &[ProjectedMessage], model: &str) -> Result<Vec<Value>> {
     let mut contents = Vec::new();
     let mut tool_calls = HashMap::<&str, (usize, Value)>::new();
+    let mut tool_call_index = 0;
     let mut responses = Vec::new();
     for message in messages {
         if let ProjectedContent::ToolResult(result) = &message.content {
@@ -471,6 +473,10 @@ fn gemini_contents(messages: &[ProjectedMessage], model: &str) -> Result<Vec<Val
             continue;
         }
         flush_responses(&mut contents, &mut responses);
+        let joins_pending_tool_batch = !tool_calls.is_empty()
+            && contents
+                .last()
+                .is_some_and(|last: &Value| last["role"] == "model");
 
         let (role, parts) = match &message.content {
             ProjectedContent::Parts(parts) => (
@@ -511,7 +517,7 @@ fn gemini_contents(messages: &[ProjectedMessage], model: &str) -> Result<Vec<Val
                         }
                         for (index, call) in calls.iter().enumerate() {
                             let mut part = json!({"functionCall": {"id": call.call_id, "name": call.name, "args": call.arguments}});
-                            if index == 0 {
+                            if index == 0 && !joins_pending_tool_batch {
                                 // Google documents this marker for tool history imported from a different API.
                                 part["thoughtSignature"] =
                                     json!("skip_thought_signature_validator");
@@ -562,21 +568,75 @@ fn gemini_contents(messages: &[ProjectedMessage], model: &str) -> Result<Vec<Val
                         "Gemini replay tool IDs do not match projected calls".into(),
                     ));
                 }
-                for (index, (id, native)) in ids.into_iter().zip(native_calls).enumerate() {
-                    if tool_calls.insert(id, (index, native.clone())).is_some() {
+                for (id, native) in ids.into_iter().zip(native_calls) {
+                    if tool_calls
+                        .insert(id, (tool_call_index, native.clone()))
+                        .is_some()
+                    {
                         return Err(Error::Protocol("duplicate Gemini tool call ID".into()));
                     }
+                    tool_call_index += 1;
                 }
                 ("model", parts)
             }
             ProjectedContent::ToolResult(_) => unreachable!("handled above"),
         };
         if !parts.is_empty() {
-            contents.push(json!({"role": role, "parts": parts}));
+            push_gemini_content(
+                &mut contents,
+                role,
+                parts,
+                message.role == Role::System || (role == "model" && joins_pending_tool_batch),
+            );
         }
     }
     flush_responses(&mut contents, &mut responses);
+    if tool_calls.is_empty()
+        && contents
+            .last()
+            .and_then(|item| item.get("role"))
+            .and_then(Value::as_str)
+            == Some("model")
+    {
+        push_gemini_content(
+            &mut contents,
+            "user",
+            vec![json!({"text": GEMINI_CONTINUE_TEXT})],
+            false,
+        );
+    }
     Ok(contents)
+}
+
+fn push_gemini_content(
+    contents: &mut Vec<Value>,
+    role: &str,
+    mut parts: Vec<Value>,
+    merge_with_previous: bool,
+) {
+    if parts.is_empty() {
+        return;
+    }
+    if merge_with_previous {
+        if let Some(last) = contents.last_mut().filter(|last| {
+            last.get("role").and_then(Value::as_str) == Some(role)
+                && (role != "user"
+                    || last
+                        .get("parts")
+                        .and_then(Value::as_array)
+                        .is_some_and(|existing| {
+                            existing
+                                .iter()
+                                .all(|part| part.get("functionResponse").is_none())
+                        }))
+        }) {
+            if let Some(existing) = last.get_mut("parts").and_then(Value::as_array_mut) {
+                existing.append(&mut parts);
+                return;
+            }
+        }
+    }
+    contents.push(json!({"role": role, "parts": parts}));
 }
 
 fn flush_responses(contents: &mut Vec<Value>, responses: &mut Vec<(usize, Value)>) {
@@ -586,7 +646,7 @@ fn flush_responses(contents: &mut Vec<Value>, responses: &mut Vec<(usize, Value)
             .drain(..)
             .map(|(_, part)| part)
             .collect::<Vec<_>>();
-        contents.push(json!({"role": "user", "parts": parts}));
+        push_gemini_content(contents, "user", parts, false);
     }
 }
 

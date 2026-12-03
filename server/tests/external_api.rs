@@ -1261,3 +1261,332 @@ async fn responses_parallel_tool_calls_and_reasoning_bridge_to_single_assistant_
     };
     assert_eq!(calls.len(), 2);
 }
+
+#[tokio::test]
+async fn cross_protocol_strips_conflicting_anthropic_sampling_and_matches_responses_item_ids() {
+    let (_directory, store) = fixtures::temp_store().await;
+    store
+        .set_external_api_settings(ExternalApiSettings {
+            enabled: true,
+            api_key: "secret".into(),
+        })
+        .await
+        .unwrap();
+    let runtime = PluginRuntime::managed().unwrap();
+    let plugins = PluginRegistry::managed(store.clone(), runtime, "0.1.0".into()).unwrap();
+
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let upstream = Router::new().route(
+        "/v1/messages",
+        post(move |Json(body): Json<Value>| {
+            let sender = sender.clone();
+            async move {
+                sender.send(body).unwrap();
+                let sse = concat!(
+                    "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":10,\"output_tokens\":0}}}\n\n",
+                    "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+                    "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n",
+                    "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                    "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":2}}\n\n",
+                    "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+                );
+                ([(header::CONTENT_TYPE, "text/event-stream")], sse)
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+
+    let provider_cfg = store
+        .create_provider(&provider_input("anth", &format!("http://127.0.0.1:{port}")))
+        .await
+        .unwrap();
+    let mut model = model_input(&provider_cfg.provider_id);
+    model.request_format = RequestFormat::Anthropic;
+    model.model_id = "claude-sonnet".into();
+    model.anthropic_thinking_effort = Some("high".into());
+    store.create_model(&model).await.unwrap();
+
+    let router = byok::router(
+        store.clone(),
+        plugins.clone(),
+        Arc::new(ProviderRouter::new(
+            store.clone(),
+            plugins,
+            NetworkClients::new(store),
+            Duration::from_secs(10),
+            Duration::from_secs(10),
+        )),
+        None,
+    );
+    let (status, body) = send(
+        router,
+        "POST",
+        "/byok/v1/responses",
+        Some("secret"),
+        json!({
+            "model": "anth/claude-sonnet",
+            "stream": true,
+            "temperature": 0.7,
+            "top_p": 0.9,
+            "input": "hello"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let upstream_body = receiver.recv().await.unwrap();
+    assert!(
+        upstream_body.get("temperature").is_none(),
+        "{upstream_body}"
+    );
+    assert!(upstream_body.get("top_p").is_none(), "{upstream_body}");
+
+    let mut delta_item_id = None;
+    let mut completed_item_id = None;
+    for line in body.lines() {
+        if let Some(data) = line.strip_prefix("data: ") {
+            if let Ok(event) = serde_json::from_str::<Value>(data) {
+                if event["type"] == "response.output_text.delta" {
+                    delta_item_id = event["item_id"].as_str().map(str::to_owned);
+                } else if event["type"] == "response.completed" {
+                    completed_item_id = event["response"]["output"][0]["id"]
+                        .as_str()
+                        .map(str::to_owned);
+                }
+            }
+        }
+    }
+    assert!(delta_item_id.is_some(), "{body}");
+    assert_eq!(delta_item_id, completed_item_id, "{body}");
+    server.abort();
+}
+
+#[tokio::test]
+async fn cross_protocol_gemini_merges_users_appends_continue_and_overrides_key() {
+    let (_directory, store) = fixtures::temp_store().await;
+    store
+        .set_external_api_settings(ExternalApiSettings {
+            enabled: true,
+            api_key: "secret".into(),
+        })
+        .await
+        .unwrap();
+    let runtime = PluginRuntime::managed().unwrap();
+    let plugins = PluginRegistry::managed(store.clone(), runtime, "0.1.0".into()).unwrap();
+
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<(HeaderMap, Value)>();
+    let upstream = Router::new().route(
+        "/v1beta/models/{method}",
+        post(move |headers: HeaderMap, Json(body): Json<Value>| {
+            let sender = sender.clone();
+            async move {
+                sender.send((headers, body)).unwrap();
+                let sse = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"resumed\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":10,\"candidatesTokenCount\":1,\"totalTokenCount\":11}}\n\n";
+                ([(header::CONTENT_TYPE, "text/event-stream")], sse)
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+
+    let mut provider_cfg = provider_input("gem", &format!("http://127.0.0.1:{port}"));
+    provider_cfg.custom_headers_enabled = true;
+    provider_cfg.custom_headers = json!({"x-goog-api-key": "override-key"});
+    let created_provider = store.create_provider(&provider_cfg).await.unwrap();
+    let mut model = model_input(&created_provider.provider_id);
+    model.request_format = RequestFormat::Gemini;
+    model.model_id = "gemini-4-neon".into();
+    store.create_model(&model).await.unwrap();
+
+    let router = byok::router(
+        store.clone(),
+        plugins.clone(),
+        Arc::new(ProviderRouter::new(
+            store.clone(),
+            plugins,
+            NetworkClients::new(store),
+            Duration::from_secs(10),
+            Duration::from_secs(10),
+        )),
+        None,
+    );
+    let (status, body) = send(
+        router,
+        "POST",
+        "/byok/v1/chat/completions",
+        Some("secret"),
+        json!({
+            "model": "gem/gemini-4-neon",
+            "messages": [
+                {"role": "user", "content": "first"},
+                {"role": "system", "content": "reminder"},
+                {"role": "assistant", "content": "incomplete answer"}
+            ]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (headers, forwarded) = receiver.recv().await.unwrap();
+    let keys: Vec<_> = headers.get_all("x-goog-api-key").iter().collect();
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0], "override-key");
+    let contents = forwarded["contents"].as_array().unwrap();
+    assert_eq!(contents.len(), 3);
+    assert_eq!(contents[0]["role"], "user");
+    assert_eq!(contents[0]["parts"].as_array().unwrap().len(), 2);
+    assert_eq!(contents[1]["role"], "model");
+    assert_eq!(
+        contents[2],
+        json!({"role":"user","parts":[{"text":"Continue."}]})
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn native_passthrough_renders_session_header_from_prompt_cache_key() {
+    let (_directory, store) = fixtures::temp_store().await;
+    store
+        .set_external_api_settings(ExternalApiSettings {
+            enabled: true,
+            api_key: "secret".into(),
+        })
+        .await
+        .unwrap();
+    let runtime = PluginRuntime::managed().unwrap();
+    let plugins = PluginRegistry::managed(store.clone(), runtime, "0.1.0".into()).unwrap();
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<HeaderMap>();
+    let upstream = Router::new().route(
+        "/{*path}",
+        post(move |headers: HeaderMap| {
+            let sender = sender.clone();
+            async move {
+                sender.send(headers).unwrap();
+                Json(json!({"id":"ok","object":"chat.completion","choices":[]})).into_response()
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+
+    let mut provider_cfg = provider_input("sess", &format!("http://127.0.0.1:{port}/byok/v1"));
+    provider_cfg.custom_headers_enabled = true;
+    provider_cfg.custom_headers = json!({"x-session": "{{SessionId}}"});
+    let created_provider = store.create_provider(&provider_cfg).await.unwrap();
+    let mut model = model_input(&created_provider.provider_id);
+    model.model_id = "native-model".into();
+    store.create_model(&model).await.unwrap();
+
+    let router = byok::router(
+        store.clone(),
+        plugins,
+        Arc::new(fake_provider::FakeProvider::default()),
+        Some(byok::NativeForwarder::new(
+            store.clone(),
+            NetworkClients::new(store),
+            Duration::from_secs(10),
+            Duration::from_secs(10),
+        )),
+    );
+    let (status, body) = send(
+        router,
+        "POST",
+        "/byok/v1/chat/completions",
+        Some("secret"),
+        json!({
+            "model": "sess/native-model",
+            "prompt_cache_key": "stable-session-1",
+            "messages": [{"role":"user","content":"hi"}]
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let headers = receiver.recv().await.unwrap();
+    assert_eq!(headers["x-session"], "stable-session-1");
+    server.abort();
+}
+
+#[tokio::test]
+async fn auth_runs_before_body_decompression_and_enforces_decompressed_limit() {
+    use std::io::Write;
+
+    let (router, provider, store, _directory) = setup().await;
+    store
+        .set_external_api_settings(ExternalApiSettings {
+            enabled: true,
+            api_key: "secret".into(),
+        })
+        .await
+        .unwrap();
+
+    // 1. Unauthorized invalid gzip + invalid JSON fails auth BEFORE decompression/Json parsing.
+    let unauth_resp = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/byok/v1/chat/completions")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::CONTENT_ENCODING, "gzip")
+                .body(Body::from(b"not-valid-gzip-or-json".as_slice()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unauth_resp.status(), StatusCode::UNAUTHORIZED);
+
+    // 2. Authorized request > 2 MiB default (3 MiB) succeeds.
+    provider.push(vec![
+        ModelEvent::TextDelta("large ok".into()),
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+    let medium_text = "a".repeat(3 * 1024 * 1024);
+    let medium_body = json!({
+        "model": "work/qwen/model",
+        "messages": [{"role": "user", "content": medium_text}]
+    })
+    .to_string();
+    let medium_resp = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/byok/v1/chat/completions")
+                .header(header::AUTHORIZATION, "Bearer secret")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(medium_body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(medium_resp.status(), StatusCode::OK);
+
+    // 3. Authorized small gzip payload expanding beyond 32 MiB is rejected with 413.
+    let oversized_text = "b".repeat(33 * 1024 * 1024);
+    let oversized_json = format!(
+        "{{\"model\":\"work/qwen/model\",\"messages\":[{{\"role\":\"user\",\"content\":\"{oversized_text}\"}}]}}"
+    );
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder.write_all(oversized_json.as_bytes()).unwrap();
+    let compressed = encoder.finish().unwrap();
+    assert!(compressed.len() < 1024 * 1024);
+
+    let oversized_resp = router
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/byok/v1/chat/completions")
+                .header(header::AUTHORIZATION, "Bearer secret")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::CONTENT_ENCODING, "gzip")
+                .body(Body::from(compressed))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(oversized_resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}

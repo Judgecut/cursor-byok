@@ -1,6 +1,6 @@
 use std::{collections::VecDeque, sync::Arc, time::Duration};
 
-use axum::{extract::State, http::header, routing::post, Json, Router};
+use axum::{body::Body, extract::State, http::header, routing::post, Json, Router};
 use tokio::sync::Mutex;
 
 use crate::{
@@ -30,11 +30,15 @@ fn sse(frames: Vec<Value>) -> String {
 
 #[derive(Clone)]
 struct Exchange {
-    replies: Arc<Mutex<VecDeque<String>>>,
+    replies: Arc<Mutex<VecDeque<Body>>>,
     requests: Arc<Mutex<Vec<Value>>>,
 }
 
 async fn exchange(responses: Vec<String>) -> (Vec<Result<ModelEvent>>, Vec<Value>) {
+    exchange_bodies(responses.into_iter().map(Body::from).collect()).await
+}
+
+async fn exchange_bodies(responses: Vec<Body>) -> (Vec<Result<ModelEvent>>, Vec<Value>) {
     let replies = Arc::new(Mutex::new(VecDeque::from(responses)));
     let requests = Arc::new(Mutex::new(Vec::new()));
     let route = Router::new()
@@ -92,6 +96,63 @@ async fn exchange(responses: Vec<String>) -> (Vec<Result<ModelEvent>>, Vec<Value
     server.abort();
     let bodies = std::mem::take(&mut *requests.lock().await);
     (events, bodies)
+}
+
+#[tokio::test]
+async fn terminal_tool_call_finishes_while_connection_remains_open() {
+    use futures_util::stream;
+
+    let body = Body::from_stream(async_stream::stream! {
+        yield Ok::<_, std::convert::Infallible>(sse(vec![json!({"candidates":[{"finishReason":"STOP","content":{"parts":[{"functionCall":{"name":"lookup","args":{}},"thoughtSignature":"signed"}]}}]})]));
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        yield Ok(sse(vec![json!({"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":2,"totalTokenCount":10}})]));
+        stream::pending::<()>().next().await;
+    });
+    let (events, requests) =
+        tokio::time::timeout(Duration::from_secs(4), exchange_bodies(vec![body]))
+            .await
+            .expect("terminal response must not wait for EOF");
+    let events = events.into_iter().collect::<Result<Vec<_>>>().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(events
+        .iter()
+        .any(|event| matches!(event, ModelEvent::Usage(usage) if usage.total_tokens == Some(10))));
+    assert!(events.iter().any(|event| matches!(event, ModelEvent::ProviderReplayState(state) if state.value["parts"][0]["thoughtSignature"] == "signed")));
+    assert_eq!(
+        events.last(),
+        Some(&ModelEvent::Done(FinishReason::ToolUse))
+    );
+}
+
+#[tokio::test]
+async fn uncommitted_gemini_frames_stop_at_the_buffer_limit() {
+    use bytes::Bytes;
+    use futures_util::stream;
+    use std::convert::Infallible;
+
+    let checkpoint = Bytes::from(sse(vec![
+        json!({"candidates":[{"content":{"parts":[{"text":"committed"}]},"continuationToken":"first"}]}),
+    ]));
+    let uncommitted = Bytes::from(sse(vec![
+        json!({"candidates":[{"content":{"parts":[{"text":"x".repeat(1024 * 1024)}]}}]}),
+    ]));
+    let body = Body::from_stream(
+        stream::iter([Ok::<_, Infallible>(checkpoint)])
+            .chain(stream::iter((0..33).map(move |_| Ok(uncommitted.clone())))),
+    );
+    let (mut events, requests) = exchange_bodies(vec![body]).await;
+    assert_eq!(requests.len(), 1);
+    assert!(
+        matches!(events.pop(), Some(Err(Error::Provider(message))) if message.contains("replay buffer limit"))
+    );
+    let output = events
+        .into_iter()
+        .filter_map(|event| match event {
+            Ok(ModelEvent::TextDelta(text)) => Some(text),
+            _ => None,
+        })
+        .collect::<String>();
+    assert_eq!(output, "committed");
 }
 
 #[test]
@@ -297,4 +358,319 @@ fn complete_args_do_not_mask_unfinished_fragments() {
     assert!(assembler
         .push(&json!({"functionCall":{"args":{"key":"unfinished"}}}))
         .is_err());
+}
+
+#[test]
+fn gemini_contents_appends_continue_after_model_turn_and_merges_adjacent_users() {
+    let model_ending = vec![
+        ProjectedMessage {
+            message_id: "u1".into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text { text: "hi".into() }]),
+        },
+        ProjectedMessage {
+            message_id: "m1".into(),
+            role: Role::Assistant,
+            content: ProjectedContent::Assistant {
+                text: "partial work".into(),
+                thinking: String::new(),
+                replay_state: None,
+                calls: Vec::new(),
+            },
+        },
+    ];
+    let contents = gemini_contents(&model_ending, "gemini-4-neon").unwrap();
+    assert_eq!(contents.len(), 3);
+    assert_eq!(
+        contents[2],
+        json!({"role":"user","parts":[{"text":"Continue."}]})
+    );
+
+    let adjacent_users = vec![
+        ProjectedMessage {
+            message_id: "u1".into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text { text: "one".into() }]),
+        },
+        ProjectedMessage {
+            message_id: "s1".into(),
+            role: Role::System,
+            content: ProjectedContent::Parts(vec![ContentPart::Text { text: "two".into() }]),
+        },
+    ];
+    let merged = gemini_contents(&adjacent_users, "gemini-4-neon").unwrap();
+    assert_eq!(merged.len(), 1);
+    assert_eq!(merged[0]["role"], "user");
+    assert_eq!(merged[0]["parts"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn gemini_contents_preserves_continue_boundary_across_resume_tool_round() {
+    let call1_history = vec![
+        ProjectedMessage {
+            message_id: "u1".into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text { text: "q".into() }]),
+        },
+        ProjectedMessage {
+            message_id: "m1".into(),
+            role: Role::Assistant,
+            content: ProjectedContent::Assistant {
+                text: "old reply".into(),
+                thinking: String::new(),
+                replay_state: None,
+                calls: Vec::new(),
+            },
+        },
+    ];
+    let contents_1 = gemini_contents(&call1_history, "gemini-4-neon").unwrap();
+    assert_eq!(contents_1.len(), 3);
+    assert_eq!(
+        contents_1[2],
+        json!({"role":"user","parts":[{"text":"Continue."}]})
+    );
+
+    let replay_parts = json!([
+        {"functionCall":{"id":"native-call","name":"lookup","args":{"k":"v"}},"thoughtSignature":"sig-turn-2"}
+    ]);
+    let mut call2_history = call1_history;
+    call2_history.push(ProjectedMessage {
+        message_id: "cursor:resume:1".into(),
+        role: Role::User,
+        content: ProjectedContent::Parts(vec![ContentPart::Text {
+            text: GEMINI_CONTINUE_TEXT.into(),
+        }]),
+    });
+    call2_history.push(ProjectedMessage {
+        message_id: "m2".into(),
+        role: Role::Assistant,
+        content: ProjectedContent::Assistant {
+            text: String::new(),
+            thinking: String::new(),
+            replay_state: Some(ProviderReplayState {
+                provider_kind: REPLAY_KIND.into(),
+                value: json!({
+                    "parts": replay_parts,
+                    "tool_call_ids": ["cursor-call"],
+                    "model_id": "gemini-4-neon"
+                }),
+            }),
+            calls: vec![ToolCallContent {
+                index: 0,
+                call_id: "cursor-call".into(),
+                name: "lookup".into(),
+                arguments: json!({"k":"v"}),
+            }],
+        },
+    });
+    call2_history.push(ProjectedMessage {
+        message_id: "t1".into(),
+        role: Role::Tool,
+        content: ProjectedContent::ToolResult(ToolResultContent {
+            call_id: "cursor-call".into(),
+            name: "lookup".into(),
+            content: "ok".into(),
+            is_error: false,
+            image: None,
+            provider_parts: Vec::new(),
+        }),
+    });
+
+    let contents_2 = gemini_contents(&call2_history, "gemini-4-neon").unwrap();
+    assert_eq!(contents_2.len(), 5);
+    assert_eq!(&contents_2[..contents_1.len()], contents_1.as_slice());
+    assert_eq!(contents_2[3]["role"], "model");
+    assert_eq!(contents_2[3]["parts"], replay_parts);
+    assert_eq!(contents_2[4]["role"], "user");
+    assert_eq!(
+        contents_2[4]["parts"][0]["functionResponse"]["name"],
+        "lookup"
+    );
+}
+
+#[test]
+fn gemini_contents_does_not_append_continue_for_pending_tool_call() {
+    let pending_tool = vec![
+        ProjectedMessage {
+            message_id: "u1".into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text { text: "q".into() }]),
+        },
+        ProjectedMessage {
+            message_id: "m1".into(),
+            role: Role::Assistant,
+            content: ProjectedContent::Assistant {
+                text: String::new(),
+                thinking: String::new(),
+                replay_state: None,
+                calls: vec![ToolCallContent {
+                    index: 0,
+                    call_id: "call_1".into(),
+                    name: "lookup".into(),
+                    arguments: json!({"k": "v"}),
+                }],
+            },
+        },
+    ];
+    let contents = gemini_contents(&pending_tool, "gemini-4-neon").unwrap();
+    assert_eq!(contents.len(), 2);
+    assert_eq!(contents[1]["role"], "model");
+    assert!(contents[1]["parts"][0].get("functionCall").is_some());
+}
+
+#[test]
+fn gemini_keeps_parallel_calls_in_one_model_turn_across_assistant_blocks() {
+    let mut history = vec![ProjectedMessage {
+        message_id: "question".into(),
+        role: Role::User,
+        content: ProjectedContent::Parts(vec![ContentPart::Text { text: "q".into() }]),
+    }];
+    for group in [["a", "b"], ["c", "d"]] {
+        history.push(ProjectedMessage {
+            message_id: format!("assistant-{}", group[0]),
+            role: Role::Assistant,
+            content: ProjectedContent::Assistant {
+                text: String::new(),
+                thinking: String::new(),
+                replay_state: None,
+                calls: group
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, id)| ToolCallContent {
+                        index,
+                        call_id: id.into(),
+                        name: "lookup".into(),
+                        arguments: json!({}),
+                    })
+                    .collect(),
+            },
+        });
+    }
+    for id in ["d", "c", "b", "a"] {
+        history.push(ProjectedMessage {
+            message_id: format!("result-{id}"),
+            role: Role::Tool,
+            content: ProjectedContent::ToolResult(ToolResultContent {
+                call_id: id.into(),
+                name: "lookup".into(),
+                content: "ok".into(),
+                is_error: false,
+                image: None,
+                provider_parts: Vec::new(),
+            }),
+        });
+    }
+
+    let contents = gemini_contents(&history, "gemini-4-neon").unwrap();
+    assert_eq!(contents.len(), 3);
+    assert_eq!(contents[1]["role"], "model");
+    assert_eq!(contents[2]["role"], "user");
+    for (group, kind) in [(1, "functionCall"), (2, "functionResponse")] {
+        let parts = contents[group]["parts"].as_array().unwrap();
+        let ids: Vec<_> = parts
+            .iter()
+            .map(|part| part[kind]["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["a", "b", "c", "d"]);
+    }
+}
+
+#[test]
+fn gemini_contents_keeps_tool_result_and_next_user_turn_separate() {
+    let history = vec![
+        ProjectedMessage {
+            message_id: "u1".into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text { text: "q".into() }]),
+        },
+        ProjectedMessage {
+            message_id: "m1".into(),
+            role: Role::Assistant,
+            content: ProjectedContent::Assistant {
+                text: String::new(),
+                thinking: String::new(),
+                replay_state: None,
+                calls: vec![ToolCallContent {
+                    index: 0,
+                    call_id: "call_1".into(),
+                    name: "lookup".into(),
+                    arguments: json!({}),
+                }],
+            },
+        },
+        ProjectedMessage {
+            message_id: "t1".into(),
+            role: Role::Tool,
+            content: ProjectedContent::ToolResult(ToolResultContent {
+                call_id: "call_1".into(),
+                name: "lookup".into(),
+                content: "ok".into(),
+                is_error: false,
+                image: None,
+                provider_parts: Vec::new(),
+            }),
+        },
+        ProjectedMessage {
+            message_id: "u2".into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text {
+                text: "next turn".into(),
+            }]),
+        },
+    ];
+    let contents = gemini_contents(&history, "gemini-4-neon").unwrap();
+    assert_eq!(contents.len(), 4);
+    assert_eq!(contents[2]["role"], "user");
+    assert_eq!(contents[2]["parts"].as_array().unwrap().len(), 1);
+    assert!(contents[2]["parts"][0].get("functionResponse").is_some());
+    assert_eq!(
+        contents[3],
+        json!({"role": "user", "parts": [{"text": "next turn"}]})
+    );
+}
+
+#[test]
+fn gemini_contents_preserves_prefix_when_real_user_follows_continue_turn() {
+    let first = vec![
+        ProjectedMessage {
+            message_id: "u1".into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text { text: "q".into() }]),
+        },
+        ProjectedMessage {
+            message_id: "m1".into(),
+            role: Role::Assistant,
+            content: ProjectedContent::Assistant {
+                text: "old".into(),
+                thinking: String::new(),
+                replay_state: None,
+                calls: Vec::new(),
+            },
+        },
+    ];
+    let mut second = first.clone();
+    second.push(ProjectedMessage {
+        message_id: "cursor:resume:1".into(),
+        role: Role::User,
+        content: ProjectedContent::Parts(vec![ContentPart::Text {
+            text: GEMINI_CONTINUE_TEXT.into(),
+        }]),
+    });
+    second.push(ProjectedMessage {
+        message_id: "u2".into(),
+        role: Role::User,
+        content: ProjectedContent::Parts(vec![ContentPart::Text {
+            text: "real follow-up".into(),
+        }]),
+    });
+
+    let contents_1 = gemini_contents(&first, "gemini-4-neon").unwrap();
+    let contents_2 = gemini_contents(&second, "gemini-4-neon").unwrap();
+    assert_eq!(contents_1.len(), 3);
+    assert_eq!(contents_2.len(), 4);
+    assert_eq!(&contents_2[..contents_1.len()], contents_1.as_slice());
+    assert_eq!(
+        contents_2[3],
+        json!({"role": "user", "parts": [{"text": "real follow-up"}]})
+    );
 }

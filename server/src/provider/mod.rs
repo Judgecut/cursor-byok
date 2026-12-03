@@ -196,15 +196,24 @@ fn apply_body_allowlist(
     Ok(())
 }
 
-fn apply_openai_prompt_cache_key(body: &mut serde_json::Value, model_id: &str) -> Result<()> {
+fn apply_openai_prompt_cache_key(
+    body: &mut serde_json::Value,
+    model_id: &str,
+    conversation_id: &str,
+) -> Result<()> {
     if !model_id.to_ascii_lowercase().contains("gpt") {
         return Ok(());
     }
+    let cache_key = if conversation_id.is_empty() {
+        "cursor-byok"
+    } else {
+        conversation_id
+    };
     body.as_object_mut()
         .ok_or_else(|| crate::Error::Provider("provider request body must be an object".into()))?
         .insert(
             "prompt_cache_key".into(),
-            serde_json::Value::String("cursor-byok".into()),
+            serde_json::Value::String(cache_key.to_owned()),
         );
     Ok(())
 }
@@ -278,5 +287,16 @@ mod tests {
             panic!("expected provider error");
         };
         assert_eq!(message, expected);
+    }
+
+    #[test]
+    fn openai_prompt_cache_key_uses_conversation_id_with_fallback() {
+        let mut body = serde_json::json!({"model": "gpt-5.4"});
+        apply_openai_prompt_cache_key(&mut body, "gpt-5.4", "conv-123").unwrap();
+        assert_eq!(body["prompt_cache_key"], "conv-123");
+
+        let mut fallback = serde_json::json!({"model": "gpt-5.4"});
+        apply_openai_prompt_cache_key(&mut fallback, "gpt-5.4", "").unwrap();
+        assert_eq!(fallback["prompt_cache_key"], "cursor-byok");
     }
 }

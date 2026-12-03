@@ -141,7 +141,7 @@ pub(super) fn parse(protocol: Protocol, body: &Value) -> Result<ParsedRequest> {
     if !extra_params.is_empty() {
         model.extra_params = Value::Object(extra_params);
     }
-    if history.is_empty() {
+    if !has_non_empty_history(&history) {
         return Err(Error::Protocol(
             "at least one input message is required".into(),
         ));
@@ -236,6 +236,22 @@ fn text_message(index: usize, role: Role, text: &str) -> ProjectedMessage {
     }
 }
 
+fn has_non_empty_history(history: &[ProjectedMessage]) -> bool {
+    history.iter().any(|message| match &message.content {
+        ProjectedContent::Parts(parts) => parts.iter().any(|part| match part {
+            ContentPart::Text { text } => !text.is_empty(),
+            ContentPart::Image { .. } => true,
+        }),
+        ProjectedContent::Assistant {
+            text,
+            thinking,
+            calls,
+            ..
+        } => !text.is_empty() || !thinking.is_empty() || !calls.is_empty(),
+        ProjectedContent::ToolResult(_) => true,
+    })
+}
+
 fn text_content(value: Option<&Value>) -> Option<String> {
     match value? {
         Value::String(text) => Some(text.clone()),
@@ -243,8 +259,11 @@ fn text_content(value: Option<&Value>) -> Option<String> {
             parts
                 .iter()
                 .filter_map(|part| {
-                    part.as_str()
-                        .or_else(|| part.get("text").and_then(Value::as_str))
+                    part.as_str().or_else(|| {
+                        part.get("text")
+                            .or_else(|| part.get("refusal"))
+                            .and_then(Value::as_str)
+                    })
                 })
                 .collect::<Vec<_>>()
                 .join("\n"),
@@ -273,6 +292,14 @@ fn parse_parts(value: Option<&Value>) -> Result<Vec<ContentPart>> {
                         .ok_or_else(|| Error::Protocol("text is required".into()))?
                         .into(),
                 }),
+                "refusal" => Ok(ContentPart::Text {
+                    text: part
+                        .get("refusal")
+                        .or_else(|| part.get("text"))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .into(),
+                }),
                 "image_url" | "input_image" | "image" => {
                     let url = part
                         .pointer("/image_url/url")
@@ -294,12 +321,23 @@ fn parse_parts(value: Option<&Value>) -> Result<Vec<ContentPart>> {
                     let (prefix, encoded) = data_url
                         .split_once(',')
                         .ok_or_else(|| Error::Protocol("invalid image data URL".into()))?;
-                    let mime_type = prefix
+                    let mime_raw = prefix
                         .strip_prefix("data:")
                         .and_then(|prefix| prefix.strip_suffix(";base64"))
                         .ok_or_else(|| Error::Protocol("invalid image data URL".into()))?;
+                    let mime_type = mime_raw.split(';').next().unwrap_or(mime_raw).trim();
+                    let cleaned: String;
+                    let payload = if encoded.bytes().any(|byte| byte.is_ascii_whitespace()) {
+                        cleaned = encoded
+                            .chars()
+                            .filter(|ch| !ch.is_ascii_whitespace())
+                            .collect();
+                        cleaned.as_str()
+                    } else {
+                        encoded
+                    };
                     let data = base64::engine::general_purpose::STANDARD
-                        .decode(encoded)
+                        .decode(payload)
                         .map_err(|_| Error::Protocol("invalid base64 image".into()))?;
                     Ok(ContentPart::Image {
                         mime_type: mime_type.into(),
@@ -467,6 +505,7 @@ fn parse_responses_input(
                     });
                 }
             }
+            Some(kind) if kind != "message" && item.get("content").is_none() => continue,
             _ => {
                 let role = item.get("role").and_then(Value::as_str).unwrap_or("user");
                 match role {
@@ -862,5 +901,53 @@ mod tests {
             }
             other => panic!("expected assistant, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn handles_refusal_responses_replay_items_mime_params_and_rejects_empty_history() {
+        let parsed = parse(
+            Protocol::Responses,
+            &json!({
+                "model": "work/gpt",
+                "input": [
+                    {"type": "web_search_call", "id": "ws_1", "status": "completed"},
+                    {"type": "item_reference", "id": "item_1"},
+                    {"role": "assistant", "content": [{"type": "refusal", "refusal": "cannot comply"}]},
+                    {"role": "user", "content": [
+                        {"type": "input_text", "text": "retry"},
+                        {"type": "input_image", "image_url": "data:image/png;charset=utf-8;base64,AQI\nD"}
+                    ]}
+                ]
+            }),
+        )
+        .unwrap();
+        assert_eq!(parsed.request.history.len(), 2);
+        match &parsed.request.history[0].content {
+            ProjectedContent::Assistant { text, .. } => assert_eq!(text, "cannot comply"),
+            other => panic!("expected assistant, got {other:?}"),
+        }
+        match &parsed.request.history[1].content {
+            ProjectedContent::Parts(parts) => match &parts[1] {
+                ContentPart::Image { mime_type, data } => {
+                    assert_eq!(mime_type, "image/png");
+                    assert_eq!(data, &[1, 2, 3]);
+                }
+                other => panic!("expected image, got {other:?}"),
+            },
+            other => panic!("expected user parts, got {other:?}"),
+        }
+
+        let empty_err = parse(
+            Protocol::Chat,
+            &json!({
+                "model": "work/chat",
+                "messages": [{"role": "user", "content": ""}]
+            }),
+        )
+        .err()
+        .expect("all-empty history must fail");
+        assert!(empty_err
+            .to_string()
+            .contains("at least one input message is required"));
     }
 }

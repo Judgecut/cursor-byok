@@ -1,11 +1,13 @@
 //! Implements Cursor HTTP endpoints outside the Agent Run stream.
 use axum::{
-    body::{to_bytes, Body, Bytes},
+    body::{Body, Bytes},
     extract::{DefaultBodyLimit, Extension, State},
     http::{header, HeaderMap, HeaderValue, Request, Response, StatusCode},
     routing::{get, post},
     Router,
 };
+use futures_util::StreamExt;
+use std::{future::Future, sync::Arc, time::Duration};
 use tower_http::decompression::RequestDecompressionLayer;
 
 use crate::{
@@ -24,11 +26,19 @@ use crate::{
             account, analytics, commit_message, compatibility, entitlement::FreeEntitlementCache,
             knowledge, model_catalog, server_config, tab,
         },
-        transport::{TransportParent, TransportRegistry},
+        transport::{OutputSubscription, TransportParent, TransportRegistry},
     },
     cursor_request_log::associate_model,
-    Result,
+    Error, Result,
 };
+
+const ROUTE_WAIT_TIMEOUT: Duration = Duration::from_secs(15);
+
+async fn wait_for_route<T>(route: impl Future<Output = T>, timeout: Duration) -> Result<T> {
+    tokio::time::timeout(timeout, route)
+        .await
+        .map_err(|_| Error::CursorRouteTimeout)
+}
 
 pub fn router(
     registry: TransportRegistry,
@@ -204,7 +214,8 @@ async fn run_sse_handler(
     let (parts, body) = buffered(request).await?;
     let request: agent::BidiRequestId = connect::decode_unary(&body)?;
     associate_model(&parts.extensions, &request.request_id, "cursor_request");
-    let route = registry.wait_route(&request.request_id).await;
+    let route =
+        wait_for_route(registry.wait_route(&request.request_id), ROUTE_WAIT_TIMEOUT).await?;
     let trace = registry.trace(&request.request_id);
     trace.resume();
     trace.request(
@@ -243,27 +254,33 @@ async fn run_inference_sse_handler(
     let request: agent::BidiRequestId = connect::decode_unary(&body)?;
     let request_id = request.request_id;
     associate_model(&parts.extensions, &request_id, "cursor_request");
-    match inference_service.wait_route(&request_id).await {
+    let route = wait_for_route(
+        inference_service.wait_route(&request_id),
+        ROUTE_WAIT_TIMEOUT,
+    )
+    .await?;
+    let cleanup = InferenceCleanup(inference_service, request_id, route.clone());
+    match route.as_ref() {
         InferenceRoute::Upstream => {
-            proxy::forward(
+            let response = proxy::forward(
                 Extension(proxy),
                 Request::from_parts(parts, Body::from(body)),
             )
-            .await
-        }
-        InferenceRoute::Local(run) => {
-            let mut receiver = run.subscribe();
-            let cleanup = InferenceCleanup(inference_service, request_id);
+            .await?;
+            let (parts, body) = response.into_parts();
             let stream = async_stream::stream! {
                 let _cleanup = cleanup;
-                while let Some(frame) = receiver.recv().await {
-                    let complete = frame.first().is_some_and(|flag| flag & connect::END_STREAM_FLAG != 0);
-                    yield Ok::<Bytes, std::convert::Infallible>(frame);
-                    if complete {
-                        return;
-                    }
+                let mut body = body.into_data_stream();
+                while let Some(chunk) = body.next().await {
+                    yield chunk;
                 }
             };
+            Ok(Response::from_parts(parts, Body::from_stream(stream)))
+        }
+        InferenceRoute::Local(run) => {
+            let receiver = run.subscribe();
+            let stream =
+                run_inference_stream(receiver, Some(cleanup), RUN_INFERENCE_HEARTBEAT_INTERVAL);
             let mut response = Response::new(Body::from_stream(stream));
             response.headers_mut().insert(
                 header::CONTENT_TYPE,
@@ -280,11 +297,55 @@ async fn run_inference_sse_handler(
     }
 }
 
-struct InferenceCleanup(InferenceService, String);
+const RUN_INFERENCE_HEARTBEAT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
+
+fn run_inference_heartbeat_frame() -> Bytes {
+    let message = inference::RunInferenceServerMessage {
+        message: Some(inference::run_inference_server_message::Message::Heartbeat(
+            inference::RunInferenceHeartbeat {
+                accepts_speculative_invocations: false,
+            },
+        )),
+    };
+    connect::encode_message(&message).expect("heartbeat frame encodes cleanly")
+}
+
+fn run_inference_stream(
+    mut receiver: OutputSubscription,
+    cleanup: Option<InferenceCleanup>,
+    heartbeat_interval: std::time::Duration,
+) -> impl futures_util::Stream<Item = std::result::Result<Bytes, std::convert::Infallible>> {
+    let heartbeat = run_inference_heartbeat_frame();
+    async_stream::stream! {
+        let _cleanup = cleanup;
+        loop {
+            let next = tokio::select! {
+                biased;
+                frame = receiver.recv() => Some(frame),
+                () = tokio::time::sleep(heartbeat_interval) => None,
+            };
+            match next {
+                Some(Some(frame)) => {
+                    let complete = frame
+                        .first()
+                        .is_some_and(|flag| flag & connect::END_STREAM_FLAG != 0);
+                    yield Ok::<Bytes, std::convert::Infallible>(frame);
+                    if complete {
+                        return;
+                    }
+                }
+                Some(None) => return,
+                None => yield Ok::<Bytes, std::convert::Infallible>(heartbeat.clone()),
+            }
+        }
+    }
+}
+
+struct InferenceCleanup(InferenceService, String, Arc<InferenceRoute>);
 
 impl Drop for InferenceCleanup {
     fn drop(&mut self) {
-        self.0.finish(&self.1);
+        self.0.release_stream(&self.1, &self.2);
     }
 }
 
@@ -474,7 +535,7 @@ async fn bidi_handler(
 
 #[allow(clippy::too_many_arguments)]
 async fn dispatch_inference(
-    route: InferenceRoute,
+    route: Arc<InferenceRoute>,
     inference_service: &InferenceService,
     proxy: CursorProxy,
     parts: axum::http::request::Parts,
@@ -483,7 +544,7 @@ async fn dispatch_inference(
     seqno: i64,
     message: inference::RunInferenceClientMessage,
 ) -> Result<Response<Body>> {
-    match route {
+    match route.as_ref() {
         InferenceRoute::Local(run) => {
             run.append(seqno, message).await?;
             let mut response = Response::new(Body::empty());
@@ -494,6 +555,10 @@ async fn dispatch_inference(
             Ok(response)
         }
         InferenceRoute::Upstream => {
+            let opening = matches!(
+                message.message,
+                Some(inference::run_inference_client_message::Message::RunRequest(_))
+            );
             let finished = matches!(
                 message.message,
                 Some(inference::run_inference_client_message::Message::FinishRun(
@@ -505,8 +570,12 @@ async fn dispatch_inference(
                 Request::from_parts(parts, Body::from(body)),
             )
             .await;
-            if finished {
-                inference_service.finish(request_id);
+            let rejected_open = opening
+                && response
+                    .as_ref()
+                    .map_or(true, |response| !response.status().is_success());
+            if finished || rejected_open {
+                inference_service.finish(request_id, &route);
             }
             response
         }
@@ -535,9 +604,7 @@ mod run_inference_tests;
 
 async fn buffered(request: Request<Body>) -> Result<(axum::http::request::Parts, Bytes)> {
     let (parts, body) = request.into_parts();
-    let body = to_bytes(body, usize::MAX)
-        .await
-        .map_err(|error| crate::Error::Protocol(format!("cannot read request body: {error}")))?;
+    let body = proxy::read_request_body(body).await?;
     Ok((parts, body))
 }
 

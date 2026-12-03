@@ -57,12 +57,18 @@ impl NativeForwarder {
         model: &ModelConfig,
     ) -> Result<Response> {
         let call_id = format!("external-api:{}", uuid::Uuid::new_v4());
+        let session_key = body
+            .get("prompt_cache_key")
+            .and_then(Value::as_str)
+            .filter(|key| !key.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| call_id.clone());
         let request_url = model.request_url()?;
         let stream = body.get("stream").and_then(Value::as_bool).unwrap_or(false);
         let new_call = NewLlmCall {
             call_id: call_id.clone(),
             run_id: call_id.clone(),
-            conversation_id: call_id.clone(),
+            conversation_id: session_key.clone(),
             provider_call_index: 0,
             model_hash: model.model_hash.clone(),
             provider_type: model.provider_type(),
@@ -133,7 +139,7 @@ impl NativeForwarder {
             }
         }
         if model.custom_headers_enabled {
-            upstream_headers.extend(custom_headers(&model.custom_headers, &call_id)?);
+            upstream_headers.extend(custom_headers(&model.custom_headers, &session_key)?);
         }
         let logged_headers = upstream_headers
             .iter()
@@ -341,6 +347,21 @@ impl NativeSummary {
                     if let Some(incoming) = incoming {
                         *target = Some(target.map_or(incoming, |existing| existing.max(incoming)));
                     }
+                }
+                if current.input_tokens.is_some()
+                    || current.cache_read_tokens.is_some()
+                    || current.cache_write_tokens.is_some()
+                {
+                    let recomputed = current
+                        .input_tokens
+                        .unwrap_or(0)
+                        .saturating_add(current.cache_read_tokens.unwrap_or(0))
+                        .saturating_add(current.cache_write_tokens.unwrap_or(0));
+                    current.context_input_tokens = Some(
+                        current
+                            .context_input_tokens
+                            .map_or(recomputed, |existing| existing.max(recomputed)),
+                    );
                 }
                 if let Some(total) = current
                     .context_input_tokens
@@ -678,6 +699,34 @@ mod tests {
         assert_eq!(usage.cache_write_tokens, Some(80));
         assert_eq!(usage.context_input_tokens, Some(1_000));
         assert_eq!(usage.output_tokens, Some(50));
+        assert_eq!(usage.total_tokens, Some(1_050));
+    }
+
+    #[test]
+    fn messages_usage_recomputes_context_input_when_cache_tokens_arrive_in_delta() {
+        let mut summary = NativeSummary::default();
+        summary.observe(
+            Protocol::Messages,
+            &json!({
+                "type": "message_start",
+                "message": { "usage": { "input_tokens": 120, "output_tokens": 1 } }
+            }),
+        );
+        summary.observe(
+            Protocol::Messages,
+            &json!({
+                "type": "message_delta",
+                "delta": { "stop_reason": "end_turn" },
+                "usage": {
+                    "cache_read_input_tokens": 800,
+                    "cache_creation_input_tokens": 80,
+                    "output_tokens": 50
+                }
+            }),
+        );
+
+        let usage = summary.usage.expect("merged usage");
+        assert_eq!(usage.context_input_tokens, Some(1_000));
         assert_eq!(usage.total_tokens, Some(1_050));
     }
 }

@@ -40,6 +40,7 @@ pub async fn bootstrap_statsig(
             tracing::warn!(status = %response.status, "Cursor Statsig bootstrap was rejected; using local bootstrap");
             local_response()
         }
+        Err(error @ crate::Error::CursorBodyTooLarge { .. }) => Err(error),
         Err(error) => {
             tracing::warn!(%error, "Cursor Statsig bootstrap was unavailable; using local bootstrap");
             local_response()

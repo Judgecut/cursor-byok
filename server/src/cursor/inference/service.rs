@@ -2,7 +2,6 @@
 use std::{collections::HashMap, sync::Arc};
 
 use axum::http::HeaderMap;
-use bytes::Bytes;
 use futures_util::StreamExt;
 use parking_lot::Mutex;
 use prost::Message;
@@ -19,15 +18,17 @@ use crate::{
             proto::{agent::v1 as agent, inference as pb},
         },
         replay::encode_replay_state,
-        transport::{OutputHub, TransportRegistry},
+        transport::{OutputHub, OutputSubscription, TransportRegistry},
         variant,
     },
     model::{CallOrigin, ModelInvocation, RequestFormat},
     provider::{FinishReason, ModelEvent, Provider},
+    store::Store,
     Error, Result,
 };
 
 use super::{
+    history::apply_resume_boundaries,
     project,
     selection::{RunHeaders, Selections},
 };
@@ -41,13 +42,24 @@ pub(crate) struct InferenceService {
 
 #[derive(Default)]
 struct State {
-    routes: HashMap<String, InferenceRoute>,
+    routes: HashMap<String, RouteEntry>,
     selections: Selections,
 }
 
-#[derive(Clone)]
+struct RouteEntry {
+    route: Arc<InferenceRoute>,
+    streams: usize,
+}
+
+impl State {
+    fn remove_route(&mut self, request_id: &str) {
+        self.routes.remove(request_id);
+        self.selections.finish(request_id);
+    }
+}
+
 pub(crate) enum InferenceRoute {
-    Local(Arc<Run>),
+    Local(Run),
     Upstream,
 }
 
@@ -74,17 +86,22 @@ impl InferenceService {
         }
     }
 
-    pub fn route(&self, request_id: &str) -> Option<InferenceRoute> {
-        self.state.lock().routes.get(request_id).cloned()
+    pub fn route(&self, request_id: &str) -> Option<Arc<InferenceRoute>> {
+        self.state
+            .lock()
+            .routes
+            .get(request_id)
+            .map(|entry| entry.route.clone())
     }
 
-    pub async fn wait_route(&self, request_id: &str) -> InferenceRoute {
+    pub async fn wait_route(&self, request_id: &str) -> Arc<InferenceRoute> {
         loop {
             let changed = self.changed.notified();
             tokio::pin!(changed);
             changed.as_mut().enable();
-            if let Some(route) = self.route(request_id) {
-                return route;
+            if let Some(entry) = self.state.lock().routes.get_mut(request_id) {
+                entry.streams += 1;
+                return entry.route.clone();
             }
             changed.await;
         }
@@ -95,7 +112,7 @@ impl InferenceService {
         request_id: &str,
         message: &pb::RunInferenceClientMessage,
         headers: &HeaderMap,
-    ) -> Result<InferenceRoute> {
+    ) -> Result<Arc<InferenceRoute>> {
         let Some(pb::run_inference_client_message::Message::RunRequest(request)) =
             message.message.as_ref()
         else {
@@ -121,8 +138,8 @@ impl InferenceService {
         let configured = resolved.configured;
         let local = resolved.local;
         let mut state = self.state.lock();
-        if let Some(route) = state.routes.get(request_id) {
-            return Ok(route.clone());
+        if let Some(entry) = state.routes.get(request_id) {
+            return Ok(entry.route.clone());
         }
         let route = if local {
             let headers = RunHeaders::parse(headers)?;
@@ -162,31 +179,34 @@ impl InferenceService {
             );
             let (sender, receiver) = mpsc::channel(64);
             let output = Arc::new(OutputHub::default());
-            let run = Arc::new(Run {
+            let run = Run {
                 input: sender,
                 output: output.clone(),
                 next_seqno: AsyncMutex::new(0),
-            });
+            };
             tokio::spawn(serve(
                 receiver,
                 output,
-                self.registry.provider(),
-                request_id.into(),
-                request.conversation_id.clone(),
-                requested_model,
-                configured.map(|model| ModelInfo {
-                    display_name: model.display_name,
-                    request_format: model.request_format,
-                    context_window_tokens: model.context_window_tokens,
-                    model_id: model.model_id,
-                    reasoning_effort: if model.request_format == RequestFormat::Anthropic {
-                        model
-                            .anthropic_thinking_effort
-                            .or_else(|| Some("xhigh".into()))
-                    } else {
-                        model.reasoning_effort
-                    },
-                }),
+                ServeContext {
+                    provider: self.registry.provider(),
+                    store: self.registry.store().clone(),
+                    run_id: request_id.into(),
+                    conversation_id: request.conversation_id.clone(),
+                    requested_model,
+                    model_info: configured.map(|model| ModelInfo {
+                        display_name: model.display_name,
+                        request_format: model.request_format,
+                        context_window_tokens: model.context_window_tokens,
+                        model_id: model.model_id,
+                        reasoning_effort: if model.request_format == RequestFormat::Anthropic {
+                            model
+                                .anthropic_thinking_effort
+                                .or_else(|| Some("xhigh".into()))
+                        } else {
+                            model.reasoning_effort
+                        },
+                    }),
+                },
             ));
             InferenceRoute::Local(run)
         } else {
@@ -197,16 +217,62 @@ impl InferenceService {
             );
             InferenceRoute::Upstream
         };
-        state.routes.insert(request_id.into(), route.clone());
+        let route = Arc::new(route);
+        state.routes.insert(
+            request_id.into(),
+            RouteEntry {
+                route: route.clone(),
+                streams: 0,
+            },
+        );
         drop(state);
         self.changed.notify_waiters();
+        self.expire_unsubscribed(request_id, &route);
         Ok(route)
     }
 
-    pub fn finish(&self, request_id: &str) {
+    fn expire_unsubscribed(&self, request_id: &str, route: &Arc<InferenceRoute>) {
+        let state = Arc::downgrade(&self.state);
+        let route = Arc::downgrade(route);
+        let request_id = request_id.to_owned();
+        tokio::spawn(async move {
+            tokio::time::sleep(ROUTE_ATTACH_TIMEOUT).await;
+            if let (Some(state), Some(route)) = (state.upgrade(), route.upgrade()) {
+                let mut state = state.lock();
+                if state
+                    .routes
+                    .get(&request_id)
+                    .is_some_and(|entry| entry.streams == 0 && Arc::ptr_eq(&entry.route, &route))
+                {
+                    state.remove_route(&request_id);
+                }
+            }
+        });
+    }
+
+    pub fn finish(&self, request_id: &str, route: &Arc<InferenceRoute>) {
         let mut state = self.state.lock();
-        state.routes.remove(request_id);
-        state.selections.finish(request_id);
+        if state
+            .routes
+            .get(request_id)
+            .is_some_and(|entry| Arc::ptr_eq(&entry.route, route))
+        {
+            state.remove_route(request_id);
+        }
+    }
+
+    pub fn release_stream(&self, request_id: &str, route: &Arc<InferenceRoute>) {
+        let mut state = self.state.lock();
+        if let Some(entry) = state
+            .routes
+            .get_mut(request_id)
+            .filter(|entry| Arc::ptr_eq(&entry.route, route))
+        {
+            entry.streams -= 1;
+            if entry.streams == 0 {
+                state.remove_route(request_id);
+            }
+        }
     }
 }
 
@@ -230,25 +296,42 @@ impl Run {
         Ok(())
     }
 
-    pub fn subscribe(&self) -> mpsc::UnboundedReceiver<Bytes> {
+    pub fn subscribe(&self) -> OutputSubscription {
         self.output.subscribe()
     }
+}
+
+struct ServeContext {
+    provider: Arc<dyn Provider>,
+    store: Store,
+    run_id: String,
+    conversation_id: String,
+    requested_model: pb::InferenceRequestedModel,
+    model_info: Option<ModelInfo>,
 }
 
 async fn serve(
     mut input: mpsc::Receiver<pb::RunInferenceClientMessage>,
     output: Arc<OutputHub>,
-    provider: Arc<dyn Provider>,
-    run_id: String,
-    conversation_id: String,
-    requested_model: pb::InferenceRequestedModel,
-    model_info: Option<ModelInfo>,
+    context: ServeContext,
 ) {
+    let ServeContext {
+        provider,
+        store,
+        run_id,
+        conversation_id,
+        requested_model,
+        model_info,
+    } = context;
     let invocations = Arc::new(Mutex::new(HashMap::<String, CancellationToken>::new()));
     let mut tasks = JoinSet::new();
     let mut finished = false;
     let mut provider_call_index = 0;
-    while let Some(message) = input.recv().await {
+    while let Some(message) = tokio::select! {
+        biased;
+        _ = output.wait_closed() => None,
+        message = input.recv() => message,
+    } {
         use pb::run_inference_client_message::Message;
         match message.message {
             Some(Message::RunRequest(_)) => {
@@ -282,6 +365,7 @@ async fn serve(
                 tracing::info!(
                     request_id = %run_id,
                     invocation_id = %id,
+                    purpose = invoke.purpose,
                     effective_effort = ?request.model.reasoning.effort,
                     effective_thinking_override = ?request.model.reasoning.enabled_override,
                     configured_effort = ?model_info.as_ref().and_then(|model| model.reasoning_effort.as_deref()),
@@ -291,6 +375,26 @@ async fn serve(
                     request.model.context_window_tokens = model_info
                         .as_ref()
                         .and_then(|model| model.context_window_tokens);
+                }
+                request.model.stream_idle_timeout = Some(INVOCATION_STREAM_IDLE_TIMEOUT);
+                if invoke.purpose == INVOCATION_PURPOSE_UNSPECIFIED {
+                    if let Err(error) =
+                        apply_resume_boundaries(&store, &conversation_id, &mut request.history)
+                            .await
+                    {
+                        let failure = emit_failure(&output, &id, &error);
+                        emit(
+                            &output,
+                            pb::run_inference_server_message::Message::InvocationEnd(
+                                pb::RunInferenceInvocationEnd {
+                                    invocation_id: id,
+                                    error: Some(failure),
+                                    ..Default::default()
+                                },
+                            ),
+                        );
+                        continue;
+                    }
                 }
                 let cancellation = CancellationToken::new();
                 invocations.lock().insert(id.clone(), cancellation.clone());
@@ -381,8 +485,30 @@ fn run_ready(
         }
         model
     });
+    let supports_self_summary = resolved_model.is_some();
+    let self_summary_flavor = supports_self_summary.then(|| SELF_SUMMARY_FLAVOR.into());
+    let summarization = resolved_model
+        .clone()
+        .map(|model| pb::RunInferenceSummarizationConfig {
+            model: Some(model),
+            is_fallback_to_main_model: true,
+            max_prompt_chars: 0,
+            background: Some(pb::RunInferenceBackgroundSummarizationConfig {
+                unused_tokens_threshold_to_start: None,
+                unused_percent_tokens_threshold_to_start: Some(
+                    BACKGROUND_SUMMARIZATION_RESERVE_FRACTION,
+                ),
+                unused_tokens_threshold_to_persist: None,
+                unused_percent_tokens_threshold_to_persist: Some(
+                    BACKGROUND_SUMMARIZATION_RESERVE_FRACTION,
+                ),
+                require_trigger_threshold_for_mid_loop_persist: false,
+                discard_on_error: true,
+            }),
+        });
     pb::RunInferenceRunReady {
         resolved_model,
+        supports_self_summary,
         routed_model_display_name: (!display_name.is_empty()).then_some(display_name),
         prompt_model_metadata: Some(pb::RunInferencePromptModelMetadata {
             vendor: if anthropic { "anthropic" } else { "openai" }.into(),
@@ -403,7 +529,9 @@ fn run_ready(
             }),
             ..Default::default()
         }),
+        summarization,
         accepts_aborted_finish: true,
+        self_summary_flavor,
         ..Default::default()
     }
 }
@@ -435,7 +563,15 @@ fn mode_config(
     }
 }
 
-async fn serve_invocation(
+const INVOCATION_PURPOSE_UNSPECIFIED: i32 = 0;
+const SELF_SUMMARY_FLAVOR: &str = "generic";
+/// Fraction of the effective context window kept free before triggering and
+/// persisting background self-summary (10% reserve = 90% trigger/persist line).
+const BACKGROUND_SUMMARIZATION_RESERVE_FRACTION: f64 = 0.10;
+const INVOCATION_STREAM_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+const ROUTE_ATTACH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+pub(crate) async fn serve_invocation(
     provider: Arc<dyn Provider>,
     output: Arc<OutputHub>,
     invocations: Arc<Mutex<HashMap<String, CancellationToken>>>,
@@ -449,7 +585,14 @@ async fn serve_invocation(
     let mut error = None;
     let mut saw_text = false;
     let mut finished = false;
-    while let Some(next) = stream.next().await {
+    while let Some(next) = tokio::select! {
+        biased;
+        _ = output.wait_closed() => {
+            cancellation.cancel();
+            None
+        }
+        next = stream.next() => next,
+    } {
         let next = match next {
             Ok(ModelEvent::ProviderReplayState(state)) if state.provider_kind == "gemini" => {
                 encode_replay_state(&state).map(ModelEvent::ThinkingSignature)
@@ -684,6 +827,70 @@ pub(crate) fn decode_append(data: &[u8]) -> Result<pb::RunInferenceClientMessage
     pb::RunInferenceClientMessage::decode(data).map_err(Error::from)
 }
 
+/// Identifies an unrouted `BidiAppend` first frame that starts a client-owned
+/// `RunInference` stream rather than an `AgentService` run.
+///
+/// Both top-level client messages place `RunRequest` at field 1, and `RunRequest`
+/// shares field 1 (wire type LEN) and field 3 (`model_id` at field 1). Plain string
+/// `conversation_id` values make no format assumptions (such as UUID shape); instead,
+/// we verify whether the frame fails `AgentClientMessage` decoding or lacks any
+/// `AgentRunRequest`-specific message structure.
+pub(crate) fn starts_run_inference(payload: &[u8]) -> bool {
+    let Ok(pb::RunInferenceClientMessage {
+        message: Some(pb::run_inference_client_message::Message::RunRequest(inference)),
+    }) = decode_append(payload)
+    else {
+        return false;
+    };
+    if inference.conversation_id.is_empty()
+        || !inference
+            .requested_model
+            .as_ref()
+            .is_some_and(|model| !model.model_id.is_empty())
+    {
+        return false;
+    }
+    let Ok(agent::AgentClientMessage {
+        message: Some(agent::agent_client_message::Message::RunRequest(agent)),
+    }) = agent::AgentClientMessage::decode(payload)
+    else {
+        return true;
+    };
+    !looks_like_agent_run_request(&agent, &inference)
+}
+
+fn looks_like_agent_run_request(
+    agent: &agent::AgentRunRequest,
+    inference: &pb::RunInferenceRunRequest,
+) -> bool {
+    agent.requested_model.is_some()
+        || agent
+            .action
+            .as_ref()
+            .is_some_and(|action| *action != agent::ConversationAction::default())
+        || agent
+            .mcp_tools
+            .as_ref()
+            .is_some_and(|tools| !tools.mcp_tools.is_empty())
+        || is_populated_conversation_state(agent.conversation_state.as_ref())
+        || inference
+            .conversation_id
+            .bytes()
+            .any(|byte| byte < 0x20 || byte == 0x7f)
+}
+
+fn is_populated_conversation_state(state: Option<&agent::ConversationStateStructure>) -> bool {
+    let Some(state) = state else {
+        return false;
+    };
+    let valid_mode = state.mode.filter(|mode| (0..=8).contains(mode));
+    let baseline = agent::ConversationStateStructure {
+        mode: state.mode,
+        ..Default::default()
+    };
+    state != &baseline || valid_mode.is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -822,68 +1029,84 @@ mod tests {
             matches!(sent.last(), Some(pb::run_inference_server_message::Message::InvocationEnd(end)) if end.error.as_ref().is_some_and(|error| error.code == 1))
         );
     }
-}
 
-/// Identifies an unrouted `BidiAppend` first frame that starts a client-owned
-/// `RunInference` stream rather than an `AgentService` run.
-///
-/// Both top-level client messages place `RunRequest` at field 1, and `RunRequest`
-/// shares field 1 (wire type LEN) and field 3 (`model_id` at field 1). Plain string
-/// `conversation_id` values make no format assumptions (such as UUID shape); instead,
-/// we verify whether the frame fails `AgentClientMessage` decoding or lacks any
-/// `AgentRunRequest`-specific message structure.
-pub(crate) fn starts_run_inference(payload: &[u8]) -> bool {
-    let Ok(pb::RunInferenceClientMessage {
-        message: Some(pb::run_inference_client_message::Message::RunRequest(inference)),
-    }) = decode_append(payload)
-    else {
-        return false;
-    };
-    if inference.conversation_id.is_empty()
-        || !inference
-            .requested_model
-            .as_ref()
-            .is_some_and(|model| !model.model_id.is_empty())
-    {
-        return false;
+    #[tokio::test]
+    async fn resume_boundaries_match_the_full_prefix_and_skip_pending_tools() {
+        use crate::model::{
+            ContentPart, ProjectedContent, ProjectedMessage, Role, ToolCallContent,
+        };
+
+        let store = Store::connect("sqlite::memory:").await.unwrap();
+        let user_msg = |id: &str, text: &str| ProjectedMessage {
+            message_id: id.into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text { text: text.into() }]),
+        };
+        let assistant_msg = |id: &str, text: &str| ProjectedMessage {
+            message_id: id.into(),
+            role: Role::Assistant,
+            content: ProjectedContent::Assistant {
+                text: text.into(),
+                thinking: String::new(),
+                replay_state: None,
+                calls: Vec::new(),
+            },
+        };
+
+        // Run 1: old conversation ends on plain assistant turn -> Continue inserted.
+        let mut run1 = vec![user_msg("u1", "q"), assistant_msg("m1", "old reply")];
+        apply_resume_boundaries(&store, "conv-1", &mut run1)
+            .await
+            .unwrap();
+        assert_eq!(run1.len(), 3);
+        assert_eq!(run1[2].message_id, "cursor:resume:1");
+
+        // Run 2: Cursor appends a real user message -> boundary stays preserved before it.
+        let mut run2 = vec![
+            user_msg("u1", "q"),
+            assistant_msg("m1", "old reply"),
+            user_msg("u2", "follow-up"),
+        ];
+        apply_resume_boundaries(&store, "conv-1", &mut run2)
+            .await
+            .unwrap();
+        assert_eq!(run2.len(), 4);
+        assert_eq!(run2[..3], run1[..]);
+        assert_eq!(run2[3].message_id, "u2");
+
+        let mut fork = vec![
+            user_msg("u1", "different question"),
+            assistant_msg("m1", "old reply"),
+            user_msg("u2", "follow-up"),
+        ];
+        apply_resume_boundaries(&store, "conv-1", &mut fork)
+            .await
+            .unwrap();
+        assert_eq!(fork.len(), 3);
+
+        // Pending tool call on an assistant turn does NOT trigger a Continue boundary.
+        let mut pending_tool = vec![
+            user_msg("u1", "q"),
+            ProjectedMessage {
+                message_id: "m_tool".into(),
+                role: Role::Assistant,
+                content: ProjectedContent::Assistant {
+                    text: String::new(),
+                    thinking: String::new(),
+                    replay_state: None,
+                    calls: vec![ToolCallContent {
+                        index: 0,
+                        call_id: "c1".into(),
+                        name: "lookup".into(),
+                        arguments: serde_json::json!({}),
+                    }],
+                },
+            },
+        ];
+        pending_tool.push(assistant_msg("m2", "Still waiting"));
+        apply_resume_boundaries(&store, "conv-2", &mut pending_tool)
+            .await
+            .unwrap();
+        assert_eq!(pending_tool.len(), 3);
     }
-    let Ok(agent::AgentClientMessage {
-        message: Some(agent::agent_client_message::Message::RunRequest(agent)),
-    }) = agent::AgentClientMessage::decode(payload)
-    else {
-        return true;
-    };
-    !looks_like_agent_run_request(&agent, &inference)
-}
-
-fn looks_like_agent_run_request(
-    agent: &agent::AgentRunRequest,
-    inference: &pb::RunInferenceRunRequest,
-) -> bool {
-    agent.requested_model.is_some()
-        || agent
-            .action
-            .as_ref()
-            .is_some_and(|action| *action != agent::ConversationAction::default())
-        || agent
-            .mcp_tools
-            .as_ref()
-            .is_some_and(|tools| !tools.mcp_tools.is_empty())
-        || is_populated_conversation_state(agent.conversation_state.as_ref())
-        || inference
-            .conversation_id
-            .bytes()
-            .any(|byte| byte < 0x20 || byte == 0x7f)
-}
-
-fn is_populated_conversation_state(state: Option<&agent::ConversationStateStructure>) -> bool {
-    let Some(state) = state else {
-        return false;
-    };
-    let valid_mode = state.mode.filter(|mode| (0..=8).contains(mode));
-    let baseline = agent::ConversationStateStructure {
-        mode: state.mode,
-        ..Default::default()
-    };
-    state != &baseline || valid_mode.is_some()
 }

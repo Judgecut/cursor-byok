@@ -15,7 +15,7 @@ use crate::{
     Error, Result,
 };
 
-use super::{OutputHub, TransportAdmission, TransportLifecycle};
+use super::{EmitOutcome, OutputHub, OutputSubscription, TransportAdmission, TransportLifecycle};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TransportParent {
@@ -110,12 +110,22 @@ impl TransportHandle {
         let _ = self.commands.send(TransportCommand::Disconnect).await;
     }
 
-    pub fn subscribe(&self) -> tokio::sync::mpsc::UnboundedReceiver<Bytes> {
+    pub fn subscribe(&self) -> OutputSubscription {
         self.output.subscribe()
     }
 
     pub fn emit_frame(&self, frame: Bytes) -> bool {
-        self.output.emit(frame)
+        match self.output.emit(frame) {
+            EmitOutcome::Delivered => true,
+            EmitOutcome::Closed => false,
+            EmitOutcome::LimitReached => {
+                let commands = self.commands.clone();
+                tokio::spawn(async move {
+                    let _ = commands.send(TransportCommand::Disconnect).await;
+                });
+                false
+            }
+        }
     }
 
     pub fn emit(&self, message: &pb::AgentServerMessage) -> Result<()> {

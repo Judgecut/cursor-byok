@@ -7,14 +7,16 @@ mod protocol;
 use std::sync::Arc;
 
 use axum::{
-    extract::State,
+    extract::{DefaultBodyLimit, Request, State},
     http::{header, HeaderMap, StatusCode},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
+use tower_http::decompression::RequestDecompressionLayer;
 
 use crate::{
     model::{CallOrigin, ModelInvocation},
@@ -26,6 +28,8 @@ use crate::{
 
 use self::protocol::Protocol;
 pub use direct::NativeForwarder;
+
+const MAX_REQUEST_BODY_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Clone)]
 struct ApiState {
@@ -41,17 +45,28 @@ pub fn router(
     provider: Arc<dyn Provider>,
     native: Option<NativeForwarder>,
 ) -> Router {
+    let state = ApiState {
+        store,
+        plugins,
+        provider,
+        native,
+    };
     Router::new()
         .route("/byok/v1/models", get(list_models))
         .route("/byok/v1/chat/completions", post(chat))
         .route("/byok/v1/responses", post(responses))
         .route("/byok/v1/messages", post(messages))
-        .with_state(ApiState {
-            store,
-            plugins,
-            provider,
-            native,
-        })
+        .route_layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
+        .route_layer(RequestDecompressionLayer::new())
+        .route_layer(middleware::from_fn_with_state(state.clone(), require_auth))
+        .with_state(state)
+}
+
+async fn require_auth(State(state): State<ApiState>, request: Request, next: Next) -> Response {
+    if let Err(error) = authorized(&state, request.headers()).await {
+        return *error;
+    }
+    next.run(request).await
 }
 
 fn api_error(status: StatusCode, message: impl std::fmt::Display) -> Response {
@@ -121,10 +136,7 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     difference == 0
 }
 
-async fn list_models(State(state): State<ApiState>, headers: HeaderMap) -> Response {
-    if let Err(error) = authorized(&state, &headers).await {
-        return *error;
-    }
+async fn list_models(State(state): State<ApiState>) -> Response {
     match models::list(&state.store, &state.plugins).await {
         Ok(models) => Json(models::response(&models)).into_response(),
         Err(error) => api_error(StatusCode::CONFLICT, error),
@@ -161,9 +173,6 @@ async fn generate(
     body: Value,
     protocol: Protocol,
 ) -> Response {
-    if let Err(error) = authorized(&state, &headers).await {
-        return *error;
-    }
     let Some(public_model_id) = body
         .get("model")
         .and_then(Value::as_str)

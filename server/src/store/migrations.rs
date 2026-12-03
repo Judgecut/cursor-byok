@@ -384,6 +384,44 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn migration_0020_adds_resume_boundaries_and_preserves_upload_admissions() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let migrations = migrator_with_line_endings(MigrationLineEndings::Lf);
+        let previous = Migrator {
+            migrations: Cow::Owned(
+                migrations
+                    .iter()
+                    .take_while(|migration| migration.version < 20)
+                    .cloned()
+                    .collect(),
+            ),
+            ..Migrator::DEFAULT
+        };
+        previous.run(&pool).await.unwrap();
+        sqlx::query("INSERT INTO cursor_upload_admissions (id, host, at_ms, bytes) VALUES (1, 'example.test', 42, 128)").execute(&pool).await.unwrap();
+
+        migrations.run(&pool).await.unwrap();
+
+        let bytes: i64 =
+            sqlx::query_scalar("SELECT bytes FROM cursor_upload_admissions WHERE id = 1")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(bytes, 128);
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM inference_resume_boundaries")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
+        let invalid = sqlx::query("INSERT INTO inference_resume_boundaries (conversation_id, history_hash) VALUES ('conversation', x'00')").execute(&pool).await.unwrap_err();
+        assert!(matches!(invalid, sqlx::Error::Database(error) if error.is_check_violation()));
+    }
+
+    #[tokio::test]
     async fn migration_0018_preserves_prior_model_call_rows() {
         let pool = SqlitePoolOptions::new()
             .max_connections(1)

@@ -32,6 +32,10 @@ pub enum Error {
     Cancelled,
     #[error("run not found: {0}")]
     RunNotFound(String),
+    #[error("timed out waiting for the Cursor run route")]
+    CursorRouteTimeout,
+    #[error("Cursor request body exceeds {limit} bytes")]
+    CursorBodyTooLarge { limit: usize },
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
     #[error("database migration error: {0}")]
@@ -60,6 +64,8 @@ impl IntoResponse for Error {
                 StatusCode::BAD_REQUEST
             }
             Self::RunNotFound(_) => StatusCode::NOT_FOUND,
+            Self::CursorRouteTimeout => StatusCode::GATEWAY_TIMEOUT,
+            Self::CursorBodyTooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Provider(_) | Self::Upstream { .. } | Self::Http(_) => StatusCode::BAD_GATEWAY,
             Self::Cancelled => StatusCode::CONFLICT,
             Self::Store(_)
@@ -78,6 +84,7 @@ impl IntoResponse for Error {
             StatusCode::PAYLOAD_TOO_LARGE | StatusCode::TOO_MANY_REQUESTS => "resource_exhausted",
             StatusCode::CONFLICT => "aborted",
             StatusCode::BAD_GATEWAY => "unavailable",
+            StatusCode::GATEWAY_TIMEOUT => "deadline_exceeded",
             _ => "internal",
         };
         (

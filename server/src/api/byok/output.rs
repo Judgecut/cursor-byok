@@ -98,31 +98,29 @@ impl Output {
             }
             Protocol::Responses => {
                 let mut items = Vec::new();
-                let incomplete = self.finish == Some(FinishReason::Length);
-                let status = if incomplete {
-                    "incomplete"
-                } else {
-                    "completed"
-                };
                 if !self.thinking.is_empty() {
+                    let status = if self.finish == Some(FinishReason::Length) {
+                        "incomplete"
+                    } else {
+                        "completed"
+                    };
                     items.push(
                         json!({"id":format!("rs_{id}"),"type":"reasoning","status":status,
                         "summary":[{"type":"summary_text","text":self.thinking}]}),
                     );
                 }
                 if !self.text.is_empty() {
+                    let status = if self.finish == Some(FinishReason::Length) {
+                        "incomplete"
+                    } else {
+                        "completed"
+                    };
                     items.push(json!({"id":format!("msg_{id}"),"type":"message","status":status,
                     "role":"assistant","content":[{"type":"output_text","text":self.text,"annotations":[]}]}));
                 }
                 items.extend(self.tools.values().map(|tool| json!({"type":"function_call","id":format!("fc_{}",tool.id),
                     "call_id":tool.id,"name":tool.name,"arguments":tool.arguments,"status":"completed"})));
-                let mut response = json!({"id":id,"object":"response","created_at":0,"status":status,"model":model,
-                    "output":items,"output_text":self.text,
-                    "usage":usage});
-                if incomplete {
-                    response["incomplete_details"] = json!({"reason":"max_output_tokens"});
-                }
-                response
+                self.responses_envelope(id, model, items, usage)
             }
             Protocol::Messages => {
                 let mut content = Vec::new();
@@ -145,6 +143,22 @@ impl Output {
                     "stop_sequence":null,"usage":usage})
             }
         }
+    }
+
+    fn responses_envelope(&self, id: &str, model: &str, items: Vec<Value>, usage: Value) -> Value {
+        let incomplete = self.finish == Some(FinishReason::Length);
+        let status = if incomplete {
+            "incomplete"
+        } else {
+            "completed"
+        };
+        let mut response = json!({"id":id,"object":"response","created_at":0,"status":status,"model":model,
+            "output":items,"output_text":self.text,
+            "usage":usage});
+        if incomplete {
+            response["incomplete_details"] = json!({"reason":"max_output_tokens"});
+        }
+        response
     }
 
     fn usage_json(&self, protocol: Protocol) -> Value {
@@ -227,6 +241,7 @@ impl Drop for CancelOnDrop {
 struct StreamToolSlot {
     chat_index: usize,
     block_index: usize,
+    item_id: String,
     closed: bool,
 }
 
@@ -239,6 +254,9 @@ struct StreamState {
     current_thinking: String,
     next_chat_tool_index: usize,
     tools: BTreeMap<usize, StreamToolSlot>,
+    // A block can end before the provider reports an output limit for its item.
+    pending_responses_item: Option<(usize, Value)>,
+    completed_responses_items: BTreeMap<usize, Value>,
 }
 
 impl StreamState {
@@ -258,6 +276,7 @@ impl StreamState {
             return index;
         }
         self.close_text(protocol, id, out);
+        self.finish_responses_item("completed", out);
         let index = self.alloc_block();
         self.active_thinking_block = Some(index);
         self.current_thinking.clear();
@@ -315,19 +334,12 @@ impl StreamState {
                         "text": thinking
                     }),
                 ));
-                out.push((
-                    "response.output_item.done",
-                    json!({
-                        "type": "response.output_item.done",
-                        "output_index": index,
-                        "item": {
-                            "type": "reasoning",
-                            "id": format!("rs_{id}_{index}"),
-                            "status": "completed",
-                            "summary": [{"type": "summary_text", "text": thinking}]
-                        }
-                    }),
-                ));
+                let item = json!({
+                    "type": "reasoning",
+                    "id": format!("rs_{id}_{index}"),
+                    "summary": [{"type": "summary_text", "text": thinking}]
+                });
+                self.pending_responses_item = Some((index, item));
             }
             Protocol::Messages => {
                 out.push((
@@ -348,6 +360,7 @@ impl StreamState {
             return index;
         }
         self.close_thinking(protocol, id, out);
+        self.finish_responses_item("completed", out);
         let index = self.alloc_block();
         self.active_text_block = Some(index);
         self.current_text.clear();
@@ -372,6 +385,7 @@ impl StreamState {
                     "response.content_part.added",
                     json!({
                         "type": "response.content_part.added",
+                        "item_id": format!("msg_{id}_{index}"),
                         "output_index": index,
                         "content_index": 0,
                         "part": {"type": "output_text", "text": "", "annotations": []}
@@ -400,10 +414,12 @@ impl StreamState {
         match protocol {
             Protocol::Chat => {}
             Protocol::Responses => {
+                let item_id = format!("msg_{id}_{index}");
                 out.push((
                     "response.output_text.done",
                     json!({
                         "type": "response.output_text.done",
+                        "item_id": item_id,
                         "text": text,
                         "output_index": index,
                         "content_index": 0
@@ -413,25 +429,19 @@ impl StreamState {
                     "response.content_part.done",
                     json!({
                         "type": "response.content_part.done",
+                        "item_id": item_id,
                         "output_index": index,
                         "content_index": 0,
                         "part": {"type": "output_text", "text": text, "annotations": []}
                     }),
                 ));
-                out.push((
-                    "response.output_item.done",
-                    json!({
-                        "type": "response.output_item.done",
-                        "output_index": index,
-                        "item": {
-                            "type": "message",
-                            "id": format!("msg_{id}_{index}"),
-                            "status": "completed",
-                            "role": "assistant",
-                            "content": [{"type": "output_text", "text": text, "annotations": []}]
-                        }
-                    }),
-                ));
+                let item = json!({
+                    "type": "message",
+                    "id": item_id,
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": text, "annotations": []}]
+                });
+                self.pending_responses_item = Some((index, item));
             }
             Protocol::Messages => {
                 out.push((
@@ -442,11 +452,24 @@ impl StreamState {
         }
     }
 
+    fn finish_responses_item(&mut self, status: &str, out: &mut Vec<(&'static str, Value)>) {
+        let Some((index, mut item)) = self.pending_responses_item.take() else {
+            return;
+        };
+        item["status"] = json!(status);
+        self.completed_responses_items.insert(index, item.clone());
+        out.push((
+            "response.output_item.done",
+            json!({"type": "response.output_item.done", "output_index": index, "item": item}),
+        ));
+    }
+
     fn close_tool(
         protocol: Protocol,
         raw_index: usize,
         slot: &mut StreamToolSlot,
         output: &Output,
+        completed_responses_items: &mut BTreeMap<usize, Value>,
         out: &mut Vec<(&'static str, Value)>,
     ) {
         if slot.closed {
@@ -464,23 +487,26 @@ impl StreamState {
                     "response.function_call_arguments.done",
                     json!({
                         "type": "response.function_call_arguments.done",
+                        "item_id": slot.item_id,
                         "output_index": slot.block_index,
                         "arguments": arguments
                     }),
                 ));
+                let item = json!({
+                    "type": "function_call",
+                    "id": slot.item_id,
+                    "call_id": call_id,
+                    "name": name,
+                    "arguments": arguments,
+                    "status": "completed"
+                });
+                completed_responses_items.insert(slot.block_index, item.clone());
                 out.push((
                     "response.output_item.done",
                     json!({
                         "type": "response.output_item.done",
                         "output_index": slot.block_index,
-                        "item": {
-                            "type": "function_call",
-                            "id": format!("fc_{call_id}"),
-                            "call_id": call_id,
-                            "name": name,
-                            "arguments": arguments,
-                            "status": "completed"
-                        }
+                        "item": item
                     }),
                 ));
             }
@@ -566,6 +592,7 @@ impl StreamState {
                         "response.output_text.delta",
                         json!({
                             "type": "response.output_text.delta",
+                            "item_id": format!("msg_{id}_{index}"),
                             "delta": delta,
                             "output_index": index,
                             "content_index": 0
@@ -591,14 +618,17 @@ impl StreamState {
             } => {
                 self.close_thinking(protocol, id, &mut out);
                 self.close_text(protocol, id, &mut out);
+                self.finish_responses_item("completed", &mut out);
                 let chat_index = self.next_chat_tool_index;
                 self.next_chat_tool_index += 1;
                 let block_index = self.alloc_block();
+                let item_id = format!("fc_{call_id}");
                 self.tools.insert(
                     *index,
                     StreamToolSlot {
                         chat_index,
                         block_index,
+                        item_id: item_id.clone(),
                         closed: false,
                     },
                 );
@@ -619,7 +649,7 @@ impl StreamState {
                             "output_index": block_index,
                             "item": {
                                 "type": "function_call",
-                                "id": format!("fc_{call_id}"),
+                                "id": item_id,
                                 "call_id": call_id,
                                 "name": name,
                                 "arguments": "",
@@ -658,6 +688,7 @@ impl StreamState {
                             "response.function_call_arguments.delta",
                             json!({
                                 "type": "response.function_call_arguments.delta",
+                                "item_id": slot.item_id,
                                 "output_index": slot.block_index,
                                 "delta": delta
                             }),
@@ -675,14 +706,34 @@ impl StreamState {
             }
             ModelEvent::ToolCallEnd { index } => {
                 if let Some(slot) = self.tools.get_mut(index) {
-                    Self::close_tool(protocol, *index, slot, output, &mut out);
+                    Self::close_tool(
+                        protocol,
+                        *index,
+                        slot,
+                        output,
+                        &mut self.completed_responses_items,
+                        &mut out,
+                    );
                 }
             }
             ModelEvent::Done(reason) => {
+                let item_status = if *reason == FinishReason::Length {
+                    "incomplete"
+                } else {
+                    "completed"
+                };
                 self.close_thinking(protocol, id, &mut out);
                 self.close_text(protocol, id, &mut out);
+                self.finish_responses_item(item_status, &mut out);
                 for (raw_index, slot) in &mut self.tools {
-                    Self::close_tool(protocol, *raw_index, slot, output, &mut out);
+                    Self::close_tool(
+                        protocol,
+                        *raw_index,
+                        slot,
+                        output,
+                        &mut self.completed_responses_items,
+                        &mut out,
+                    );
                 }
                 output.update(event);
                 match protocol {
@@ -707,10 +758,15 @@ impl StreamState {
                         } else {
                             "response.completed"
                         };
-                        out.push((
-                            kind,
-                            json!({"type":kind,"response":output.json(protocol,id,model)}),
-                        ));
+                        let items: Vec<Value> = std::mem::take(&mut self.completed_responses_items)
+                            .into_values()
+                            .collect();
+                        let response = if items.is_empty() {
+                            output.json(protocol, id, model)
+                        } else {
+                            output.responses_envelope(id, model, items, output.usage_json(protocol))
+                        };
+                        out.push((kind, json!({"type": kind, "response": response})));
                     }
                     Protocol::Messages => {
                         let stop = match reason {
@@ -758,8 +814,8 @@ pub(super) async fn streamed(
         if matches!(protocol, Protocol::Chat) {
             yield Ok::<Event, Infallible>(Event::default().data(chat_chunk(&id, &model, json!({"role":"assistant"}), Value::Null).to_string()));
         } else if matches!(protocol, Protocol::Responses) {
-            yield Ok(Event::default().event("response.created").data(json!({"type":"response.created","response":{"id":id,"status":"in_progress","model":model}}).to_string()));
-            yield Ok(Event::default().event("response.in_progress").data(json!({"type":"response.in_progress","response":{"id":id,"status":"in_progress","model":model}}).to_string()));
+            yield Ok(Event::default().event("response.created").data(json!({"type":"response.created","response":{"id":id,"object":"response","created_at":0,"status":"in_progress","model":model,"output":[]}}).to_string()));
+            yield Ok(Event::default().event("response.in_progress").data(json!({"type":"response.in_progress","response":{"id":id,"object":"response","created_at":0,"status":"in_progress","model":model,"output":[]}}).to_string()));
         } else {
             yield Ok(Event::default().event("message_start").data(json!({"type":"message_start","message":{"id":id,"type":"message","role":"assistant","model":model,"content":[],"usage":{"input_tokens":0,"output_tokens":0}}}).to_string()));
         }
@@ -956,6 +1012,38 @@ mod tests {
                     assert!(indices.contains(&("response.output_item.added".into(), 1)));
                     assert!(indices.contains(&("response.output_item.added".into(), 2)));
                     assert!(indices.contains(&("response.output_item.added".into(), 3)));
+                    for (name, v) in &emitted {
+                        if matches!(
+                            *name,
+                            "response.content_part.added"
+                                | "response.output_text.delta"
+                                | "response.output_text.done"
+                                | "response.content_part.done"
+                                | "response.function_call_arguments.delta"
+                                | "response.function_call_arguments.done"
+                        ) {
+                            assert!(
+                                v.get("item_id").and_then(Value::as_str).is_some(),
+                                "missing item_id on {name}: {v}"
+                            );
+                        }
+                    }
+                    let added_ids: Vec<String> = emitted
+                        .iter()
+                        .filter(|(name, _)| *name == "response.output_item.added")
+                        .map(|(_, v)| v["item"]["id"].as_str().unwrap().to_owned())
+                        .collect();
+                    let completed = emitted
+                        .iter()
+                        .find(|(name, _)| *name == "response.completed")
+                        .unwrap();
+                    let completed_ids: Vec<String> = completed.1["response"]["output"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|item| item["id"].as_str().unwrap().to_owned())
+                        .collect();
+                    assert_eq!(added_ids, completed_ids);
                 }
                 Protocol::Messages => {
                     let starts: Vec<(u64, String)> = emitted
@@ -1005,6 +1093,98 @@ mod tests {
                 status: Some(429), ..
             }) => {}
             other => panic!("expected 429 upstream error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn responses_completed_output_follows_output_index_when_tools_finish_out_of_order() {
+        let events = [
+            ModelEvent::ToolCallStart {
+                index: 0,
+                call_id: "c0".into(),
+                name: "t0".into(),
+            },
+            ModelEvent::ToolCallStart {
+                index: 1,
+                call_id: "c1".into(),
+                name: "t1".into(),
+            },
+            ModelEvent::ToolCallArgumentsDelta {
+                index: 1,
+                delta: "{\"b\":2}".into(),
+            },
+            ModelEvent::ToolCallEnd { index: 1 },
+            ModelEvent::ToolCallArgumentsDelta {
+                index: 0,
+                delta: "{\"a\":1}".into(),
+            },
+            ModelEvent::ToolCallEnd { index: 0 },
+            ModelEvent::Done(FinishReason::ToolUse),
+        ];
+        let mut output = Output::default();
+        let mut state = StreamState::default();
+        let mut emitted = Vec::new();
+        for event in &events {
+            emitted.extend(state.push_event(Protocol::Responses, event, "id", "m", &mut output));
+        }
+        let completed = emitted
+            .iter()
+            .find(|(name, _)| *name == "response.completed")
+            .unwrap();
+        let ids: Vec<&str> = completed.1["response"]["output"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, vec!["fc_c0", "fc_c1"]);
+    }
+
+    #[test]
+    fn responses_incomplete_stream_marks_truncated_text_item_incomplete() {
+        for with_text_end in [true, false] {
+            let mut events = vec![
+                ModelEvent::ThinkingStart,
+                ModelEvent::ThinkingDelta("plan".into()),
+                ModelEvent::ThinkingEnd,
+                ModelEvent::TextStart,
+                ModelEvent::TextDelta("partial".into()),
+            ];
+            if with_text_end {
+                events.push(ModelEvent::TextEnd);
+            }
+            events.push(ModelEvent::Done(FinishReason::Length));
+
+            let mut output = Output::default();
+            let mut state = StreamState::default();
+            let mut emitted = Vec::new();
+            for event in &events {
+                emitted.extend(state.push_event(
+                    Protocol::Responses,
+                    event,
+                    "id",
+                    "m",
+                    &mut output,
+                ));
+            }
+            let incomplete = emitted
+                .iter()
+                .find(|(name, _)| *name == "response.incomplete")
+                .unwrap();
+            assert_eq!(incomplete.1["response"]["status"], "incomplete");
+            assert_eq!(
+                incomplete.1["response"]["incomplete_details"]["reason"],
+                "max_output_tokens"
+            );
+            let items = incomplete.1["response"]["output"].as_array().unwrap();
+            assert_eq!(items[0]["status"], "completed");
+            assert_eq!(items[1]["status"], "incomplete");
+            let done_items: Vec<_> = emitted
+                .iter()
+                .filter(|(name, _)| *name == "response.output_item.done")
+                .map(|(_, value)| &value["item"])
+                .collect();
+            assert_eq!(done_items, items.iter().collect::<Vec<_>>());
         }
     }
 }

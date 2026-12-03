@@ -28,6 +28,7 @@ pub fn requested_model(request: &pb::AgentRunRequest) -> Result<ModelSpec> {
             context_window_tokens: None,
             supports_image_generation: false,
             extra_params: serde_json::json!({}),
+            stream_idle_timeout: None,
         }
     } else {
         return Err(Error::Protocol("Cursor Run does not select a model".into()));
@@ -94,6 +95,7 @@ fn from_requested(
         context_window_tokens: None,
         supports_image_generation: false,
         extra_params: serde_json::json!({}),
+        stream_idle_timeout: None,
     };
     crate::cursor::model_selection::apply(
         &mut spec,

@@ -4,6 +4,7 @@ mod checkpoints;
 mod conversations;
 pub(crate) mod cursor_requests;
 mod cursor_traces;
+mod inference_resume;
 mod input_anchors;
 mod legacy_config;
 mod llm_calls;

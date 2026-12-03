@@ -33,6 +33,111 @@ use tower::ServiceExt;
 mod inheritance;
 
 #[tokio::test]
+async fn missing_inference_route_reports_a_deadline_error() {
+    use crate::cursor::inference::InferenceService;
+    use axum::response::IntoResponse;
+    use std::time::Duration;
+
+    let (_directory, store) = temp_store().await;
+    let compiler = PromptCompiler::new(PromptAssets::embedded().unwrap());
+    let inference = InferenceService::new(TransportRegistry::new(
+        store,
+        Arc::new(FakeProvider::default()),
+        compiler,
+    ));
+    let error = super::wait_for_route(inference.wait_route("missing"), Duration::from_millis(10))
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.into_response().status(), StatusCode::GATEWAY_TIMEOUT);
+}
+
+#[tokio::test]
+async fn dropped_official_inference_response_releases_its_route() {
+    use crate::cursor::inference::InferenceService;
+    use axum::{extract::Extension, routing::post, Router};
+
+    let (directory, store) = temp_store().await;
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let inference = InferenceService::new(TransportRegistry::new(
+        store.clone(),
+        Arc::new(FakeProvider::default()),
+        PromptCompiler::new(assets),
+    ));
+    let request_id = "upstream-inference-drop";
+    let run = pb::RunInferenceClientMessage {
+        message: Some(pb::run_inference_client_message::Message::RunRequest(
+            pb::RunInferenceRunRequest {
+                conversation_id: "official-conversation".into(),
+                requested_model: Some(pb::InferenceRequestedModel {
+                    model_id: "official-test-model".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )),
+    };
+    inference
+        .begin(request_id, &run, &Default::default())
+        .await
+        .unwrap();
+    let upstream = Router::new().fallback(post(|| async {
+        Body::from_stream(stream::pending::<Result<Bytes, std::io::Error>>())
+    }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+    let request = Request::post("/aiserver.v1.InferenceService/RunInferenceSSE")
+        .body(Body::from(
+            connect::encode_message(&agent::BidiRequestId {
+                request_id: request_id.into(),
+            })
+            .unwrap(),
+        ))
+        .unwrap();
+    let response = super::run_inference_sse_handler(
+        Extension(inference.clone()),
+        Extension(CursorProxy::with_upstream(
+            NetworkClients::new(store),
+            format!("http://{address}"),
+        )),
+        request,
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    drop(response);
+    assert!(inference.route(request_id).is_none());
+
+    let old = inference
+        .begin(request_id, &run, &Default::default())
+        .await
+        .unwrap();
+    let subscription = inference.wait_route(request_id).await;
+    let second_subscription = inference.wait_route(request_id).await;
+    inference.release_stream(request_id, &second_subscription);
+    assert!(inference.route(request_id).is_some());
+    inference.finish(request_id, &old);
+    let replacement = inference
+        .begin(request_id, &run, &Default::default())
+        .await
+        .unwrap();
+    inference.release_stream(request_id, &subscription);
+    assert!(Arc::ptr_eq(
+        &inference.route(request_id).unwrap(),
+        &replacement
+    ));
+    inference.finish(request_id, &replacement);
+    server.abort();
+    drop(directory);
+}
+
+#[tokio::test]
 async fn client_loop_receives_ready_text_tool_call_and_completion() {
     let (_directory, store) = temp_store().await;
     let provider_cfg = store.create_provider(&provider_input()).await.unwrap();
@@ -1399,4 +1504,461 @@ fn model_input(provider_id: &str) -> ModelConfigInput {
         anthropic_thinking_effort: None,
         thinking_budget_tokens: None,
     }
+}
+
+#[tokio::test]
+async fn run_inference_stream_emits_heartbeat_while_idle_then_finishes() {
+    let output = crate::cursor::transport::OutputHub::default();
+    let stream = super::run_inference_stream(
+        output.subscribe(),
+        None,
+        std::time::Duration::from_millis(20),
+    );
+    futures_util::pin_mut!(stream);
+
+    let frame = tokio::time::timeout(std::time::Duration::from_secs(1), stream.next())
+        .await
+        .expect("heartbeat should fire while idle")
+        .expect("stream yielded")
+        .unwrap();
+    let (flags, payload) = connect::decode_frames(&frame).unwrap().pop().unwrap();
+    assert_eq!(flags, 0);
+    let message = pb::RunInferenceServerMessage::decode(payload).unwrap();
+    assert!(matches!(
+        message.message,
+        Some(pb::run_inference_server_message::Message::Heartbeat(
+            pb::RunInferenceHeartbeat {
+                accepts_speculative_invocations: false
+            }
+        ))
+    ));
+
+    output.emit(connect::encode_end_stream());
+    let end = tokio::time::timeout(std::time::Duration::from_secs(1), stream.next())
+        .await
+        .expect("end stream should arrive")
+        .expect("stream yielded")
+        .unwrap();
+    assert_eq!(end, connect::encode_end_stream());
+    assert!(stream.next().await.is_none());
+}
+
+#[tokio::test]
+async fn run_inference_stream_emits_heartbeats_during_slow_invocation_and_completes() {
+    struct DelayedProvider;
+
+    impl Provider for DelayedProvider {
+        fn stream(&self, _: ModelInvocation, _: CancellationToken) -> ProviderStream {
+            Box::pin(async_stream::try_stream! {
+                tokio::time::sleep(std::time::Duration::from_millis(75)).await;
+                yield ModelEvent::TextDelta("delayed response".into());
+                yield ModelEvent::Done(FinishReason::Stop);
+            })
+        }
+    }
+
+    let output = Arc::new(crate::cursor::transport::OutputHub::default());
+    let receiver = output.subscribe();
+    let stream = super::run_inference_stream(receiver, None, std::time::Duration::from_millis(20));
+    futures_util::pin_mut!(stream);
+
+    let output_task = output.clone();
+    tokio::spawn(async move {
+        crate::cursor::inference::serve_invocation(
+            Arc::new(DelayedProvider),
+            output_task.clone(),
+            Arc::new(parking_lot::Mutex::default()),
+            CancellationToken::new(),
+            ModelInvocation {
+                call_id: "slow-call".into(),
+                run_id: "slow-run".into(),
+                conversation_id: "slow-conv".into(),
+                provider_call_index: 0,
+                origin: crate::model::CallOrigin::Run,
+                request: ModelRequest {
+                    model: crate::model::ModelSpec::new("gemini-4-neon"),
+                    prompt: crate::model::PromptSpec {
+                        instructions: String::new(),
+                        tools: Vec::new(),
+                    },
+                    history: Vec::new(),
+                },
+            },
+        )
+        .await;
+        output_task.emit(connect::encode_end_stream());
+    });
+
+    let mut heartbeats = 0usize;
+    let mut saw_text = false;
+    while let Some(chunk) = tokio::time::timeout(std::time::Duration::from_secs(2), stream.next())
+        .await
+        .expect("stream timed out")
+    {
+        let frame = chunk.unwrap();
+        for (flags, bytes) in connect::decode_frames(&frame).unwrap() {
+            if flags & connect::END_STREAM_FLAG != 0 {
+                continue;
+            }
+            let msg = pb::RunInferenceServerMessage::decode(bytes).unwrap();
+            match msg.message {
+                Some(pb::run_inference_server_message::Message::Heartbeat(_)) => heartbeats += 1,
+                Some(pb::run_inference_server_message::Message::InvocationResponse(resp)) => {
+                    if let Some(pb::inference_stream_response::Response::TextPart(part)) =
+                        resp.response.and_then(|r| r.response)
+                    {
+                        if part.text == "delayed response" {
+                            saw_text = true;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(
+        heartbeats >= 1,
+        "expected at least 1 heartbeat while paused"
+    );
+    assert!(saw_text, "expected delayed text to complete cleanly");
+}
+
+#[tokio::test]
+async fn run_inference_restores_resume_continue_boundary_after_reopening_database() {
+    let (directory, store) = temp_store().await;
+    let provider_cfg = store.create_provider(&provider_input()).await.unwrap();
+    let model = store
+        .create_model(&model_input(&provider_cfg.provider_id))
+        .await
+        .unwrap();
+    let provider = FakeProvider::default();
+    drop(store);
+    let database_url = format!("sqlite://{}", directory.path().join("test.db").display());
+
+    let msg = |role: i32, text: &str| pb::InferenceCoreMessage {
+        role,
+        content: Some(pb::inference_core_message::Content::Text(text.into())),
+        ..Default::default()
+    };
+
+    for (request_id, messages) in [
+        ("resume-run-1", vec![msg(1, "old q"), msg(2, "old reply")]),
+        (
+            "resume-run-2",
+            vec![
+                msg(1, "old q"),
+                msg(2, "old reply"),
+                msg(1, "new human msg"),
+            ],
+        ),
+    ] {
+        let store = Store::connect(&database_url).await.unwrap();
+        let (_router_directory, router) = router(store, provider.clone());
+        provider.push(vec![
+            ModelEvent::TextDelta("ok".into()),
+            ModelEvent::Done(FinishReason::Stop),
+        ]);
+        append(
+            &router,
+            request_id,
+            0,
+            pb::RunInferenceClientMessage {
+                message: Some(pb::run_inference_client_message::Message::RunRequest(
+                    pb::RunInferenceRunRequest {
+                        conversation_id: "resume-conv".into(),
+                        requested_model: Some(pb::InferenceRequestedModel {
+                            model_id: model.model_hash.clone(),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )),
+            },
+        )
+        .await;
+        let response = router
+            .clone()
+            .oneshot(
+                Request::post("/aiserver.v1.InferenceService/RunInferenceSSE")
+                    .header(header::CONTENT_TYPE, "application/proto")
+                    .body(Body::from(
+                        connect::encode_message(&agent::BidiRequestId {
+                            request_id: request_id.into(),
+                        })
+                        .unwrap(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let mut stream = response.into_body().into_data_stream();
+        let _ready = next_message(&mut stream).await;
+
+        append(
+            &router,
+            request_id,
+            1,
+            pb::RunInferenceClientMessage {
+                message: Some(pb::run_inference_client_message::Message::InvokeModel(
+                    pb::RunInferenceInvokeModel {
+                        invocation_id: format!("inv-{request_id}"),
+                        request: Some(pb::InferenceStreamRequest {
+                            messages,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )),
+            },
+        )
+        .await;
+        append(
+            &router,
+            request_id,
+            2,
+            pb::RunInferenceClientMessage {
+                message: Some(pb::run_inference_client_message::Message::FinishRun(
+                    pb::RunInferenceFinishRun { aborted: false },
+                )),
+            },
+        )
+        .await;
+        while stream.next().await.is_some() {}
+    }
+
+    let recorded = provider.requests();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(
+        recorded[0].model.stream_idle_timeout,
+        Some(std::time::Duration::from_secs(5 * 60))
+    );
+    assert_eq!(recorded[0].history.len(), 3);
+    assert_eq!(recorded[1].history.len(), 4);
+    assert_eq!(recorded[1].history[..3], recorded[0].history[..]);
+}
+
+#[tokio::test]
+async fn run_inference_run_ready_advertises_generic_self_summary_and_background_thresholds() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let provider_cfg = store.create_provider(&provider_input()).await.unwrap();
+    let mut input = model_input(&provider_cfg.provider_id);
+    input.context_window_tokens = Some(1_000_000);
+    let model = store.create_model(&input).await.unwrap();
+    let provider = FakeProvider::default();
+    let (_router_directory, router) = router(store, provider);
+    let request_id = "run-ready-compaction";
+
+    append(
+        &router,
+        request_id,
+        0,
+        pb::RunInferenceClientMessage {
+            message: Some(pb::run_inference_client_message::Message::RunRequest(
+                pb::RunInferenceRunRequest {
+                    conversation_id: "compaction-handshake".into(),
+                    requested_model: Some(pb::InferenceRequestedModel {
+                        model_id: model.model_hash.clone(),
+                        parameters: vec![
+                            pb::InferenceModelParameterValue {
+                                id: "context".into(),
+                                value: "500k".into(),
+                            },
+                            pb::InferenceModelParameterValue {
+                                id: "reasoning".into(),
+                                value: "high".into(),
+                            },
+                            pb::InferenceModelParameterValue {
+                                id: "fast".into(),
+                                value: "true".into(),
+                            },
+                        ],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )),
+        },
+    )
+    .await;
+    let response = router
+        .clone()
+        .oneshot(
+            Request::post("/aiserver.v1.InferenceService/RunInferenceSSE")
+                .header(header::CONTENT_TYPE, "application/proto")
+                .body(Body::from(
+                    connect::encode_message(&agent::BidiRequestId {
+                        request_id: request_id.into(),
+                    })
+                    .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let mut stream = response.into_body().into_data_stream();
+    let ready = next_message(&mut stream).await;
+    let Some(pb::run_inference_server_message::Message::RunReady(ready)) = ready.message else {
+        panic!("expected run_ready");
+    };
+
+    assert!(ready.supports_self_summary);
+    assert_eq!(ready.self_summary_flavor.as_deref(), Some("generic"));
+    assert_eq!(
+        ready
+            .prompt_model_metadata
+            .as_ref()
+            .and_then(|meta| meta.agent_token_limit),
+        Some(500_000)
+    );
+    let summarization = ready
+        .summarization
+        .expect("RunReady must include summarization config for background persistence");
+    assert_eq!(summarization.model, ready.resolved_model);
+    assert!(summarization.is_fallback_to_main_model);
+    assert_eq!(summarization.max_prompt_chars, 0);
+    let background = summarization
+        .background
+        .expect("summarization config must include background thresholds");
+    assert_eq!(background.unused_tokens_threshold_to_start, None);
+    assert_eq!(
+        background.unused_percent_tokens_threshold_to_start,
+        Some(0.10)
+    );
+    assert_eq!(background.unused_tokens_threshold_to_persist, None);
+    assert_eq!(
+        background.unused_percent_tokens_threshold_to_persist,
+        Some(0.10)
+    );
+    assert!(!background.require_trigger_threshold_for_mid_loop_persist);
+    assert!(background.discard_on_error);
+
+    append(
+        &router,
+        request_id,
+        1,
+        pb::RunInferenceClientMessage {
+            message: Some(pb::run_inference_client_message::Message::FinishRun(
+                pb::RunInferenceFinishRun { aborted: false },
+            )),
+        },
+    )
+    .await;
+    while stream.next().await.is_some() {}
+}
+
+#[tokio::test]
+async fn run_inference_summarization_invocation_skips_resume_boundaries() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let provider_cfg = store.create_provider(&provider_input()).await.unwrap();
+    let model = store
+        .create_model(&model_input(&provider_cfg.provider_id))
+        .await
+        .unwrap();
+    let provider = FakeProvider::default();
+    provider.push(vec![
+        ModelEvent::TextStart,
+        ModelEvent::TextDelta("concise summary".into()),
+        ModelEvent::TextEnd,
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+    let (_router_directory, router) = router(store.clone(), provider.clone());
+    let request_id = "summary-purpose-run";
+    let conversation_id = "summary-purpose-conv";
+
+    append(
+        &router,
+        request_id,
+        0,
+        pb::RunInferenceClientMessage {
+            message: Some(pb::run_inference_client_message::Message::RunRequest(
+                pb::RunInferenceRunRequest {
+                    conversation_id: conversation_id.into(),
+                    requested_model: Some(pb::InferenceRequestedModel {
+                        model_id: model.model_hash.clone(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )),
+        },
+    )
+    .await;
+    let response = router
+        .clone()
+        .oneshot(
+            Request::post("/aiserver.v1.InferenceService/RunInferenceSSE")
+                .header(header::CONTENT_TYPE, "application/proto")
+                .body(Body::from(
+                    connect::encode_message(&agent::BidiRequestId {
+                        request_id: request_id.into(),
+                    })
+                    .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let mut stream = response.into_body().into_data_stream();
+    let _ready = next_message(&mut stream).await;
+
+    append(
+        &router,
+        request_id,
+        1,
+        pb::RunInferenceClientMessage {
+            message: Some(pb::run_inference_client_message::Message::InvokeModel(
+                pb::RunInferenceInvokeModel {
+                    invocation_id: "summary-call".into(),
+                    purpose: 1, // CONTEXT_SUMMARIZATION
+                    request: Some(pb::InferenceStreamRequest {
+                        messages: vec![
+                            pb::InferenceCoreMessage {
+                                role: 1,
+                                content: Some(pb::inference_core_message::Content::Text(
+                                    "Summarize the conversation".into(),
+                                )),
+                                ..Default::default()
+                            },
+                            pb::InferenceCoreMessage {
+                                role: 2,
+                                content: Some(pb::inference_core_message::Content::Text(
+                                    "Partial assistant draft".into(),
+                                )),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            )),
+        },
+    )
+    .await;
+    append(
+        &router,
+        request_id,
+        2,
+        pb::RunInferenceClientMessage {
+            message: Some(pb::run_inference_client_message::Message::FinishRun(
+                pb::RunInferenceFinishRun { aborted: false },
+            )),
+        },
+    )
+    .await;
+    while stream.next().await.is_some() {}
+
+    let recorded = provider.requests();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(
+        recorded[0].history.len(),
+        2,
+        "CONTEXT_SUMMARIZATION invocation must not inject a synthetic Continue. boundary"
+    );
+    assert!(store
+        .inference_resume_hashes(conversation_id)
+        .await
+        .unwrap()
+        .is_empty());
 }

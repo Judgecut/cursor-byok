@@ -83,6 +83,7 @@ impl Provider for AnthropicProvider {
             }
             apply_model(&mut body, &request.model)?;
             merge_extra_params(&mut body, &request.model.extra_params)?;
+            sanitize_sampling_params(&mut body);
             let request_headers = recorded_headers(
                 &config,
                 &[("content-type", "application/json"), ("anthropic-version", "2023-06-01")],
@@ -321,6 +322,23 @@ fn apply_model(body: &mut Value, model: &crate::model::ModelSpec) -> Result<()> 
     Ok(())
 }
 
+fn sanitize_sampling_params(body: &mut Value) {
+    let Some(object) = body.as_object_mut() else {
+        return;
+    };
+    let thinking_active = object
+        .get("thinking")
+        .and_then(|thinking| thinking.get("type"))
+        .and_then(Value::as_str)
+        .is_some_and(|kind| kind != "disabled");
+    if thinking_active {
+        object.remove("temperature");
+        object.remove("top_p");
+    } else if object.contains_key("temperature") && object.contains_key("top_p") {
+        object.remove("top_p");
+    }
+}
+
 fn merge_usage(total: &mut Usage, update: Usage) {
     merge_usage_field(&mut total.input_tokens, update.input_tokens);
     merge_usage_field(&mut total.context_input_tokens, update.context_input_tokens);
@@ -329,6 +347,21 @@ fn merge_usage(total: &mut Usage, update: Usage) {
     merge_usage_field(&mut total.cache_read_tokens, update.cache_read_tokens);
     merge_usage_field(&mut total.cache_write_tokens, update.cache_write_tokens);
     merge_usage_field(&mut total.reasoning_tokens, update.reasoning_tokens);
+    if total.input_tokens.is_some()
+        || total.cache_read_tokens.is_some()
+        || total.cache_write_tokens.is_some()
+    {
+        let recomputed = total
+            .input_tokens
+            .unwrap_or(0)
+            .saturating_add(total.cache_read_tokens.unwrap_or(0))
+            .saturating_add(total.cache_write_tokens.unwrap_or(0));
+        total.context_input_tokens = Some(
+            total
+                .context_input_tokens
+                .map_or(recomputed, |existing| existing.max(recomputed)),
+        );
+    }
     if let Some(request_tokens) = total
         .context_input_tokens
         .zip(total.output_tokens)
@@ -585,5 +618,45 @@ mod tests {
         assert_eq!(usage.context_input_tokens, Some(100_766));
         assert_eq!(usage.output_tokens, Some(191));
         assert_eq!(usage.total_tokens, Some(100_957));
+    }
+
+    #[test]
+    fn sampling_params_avoid_anthropic_thinking_and_dual_sampling_conflicts() {
+        let mut with_thinking = json!({
+            "thinking": {"type": "adaptive"},
+            "temperature": 0.7,
+            "top_p": 0.9
+        });
+        sanitize_sampling_params(&mut with_thinking);
+        assert!(with_thinking.get("temperature").is_none());
+        assert!(with_thinking.get("top_p").is_none());
+
+        let mut without_thinking = json!({
+            "thinking": {"type": "disabled"},
+            "temperature": 0.7,
+            "top_p": 0.9
+        });
+        sanitize_sampling_params(&mut without_thinking);
+        assert_eq!(without_thinking["temperature"], 0.7);
+        assert!(without_thinking.get("top_p").is_none());
+    }
+
+    #[test]
+    fn deferred_cache_tokens_in_message_delta_recompute_context_input() {
+        let mut usage = Usage::default();
+        merge_usage(
+            &mut usage,
+            anthropic_usage(&serde_json::json!({ "input_tokens": 120, "output_tokens": 1 })),
+        );
+        merge_usage(
+            &mut usage,
+            anthropic_usage(&serde_json::json!({
+                "output_tokens": 50,
+                "cache_read_input_tokens": 800,
+                "cache_creation_input_tokens": 80
+            })),
+        );
+        assert_eq!(usage.context_input_tokens, Some(1_000));
+        assert_eq!(usage.total_tokens, Some(1_050));
     }
 }

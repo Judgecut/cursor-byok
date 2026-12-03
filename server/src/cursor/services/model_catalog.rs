@@ -245,6 +245,7 @@ pub async fn available_models(
     .encode_to_vec();
     match proxy::forward_buffered(&proxy, request).await {
         Ok(upstream) => merge_response(upstream, local),
+        Err(error @ crate::Error::CursorBodyTooLarge { .. }) => Err(error),
         Err(error) => {
             tracing::warn!(%error, "Cursor AvailableModels upstream unavailable; using local catalog");
             Ok(local_response(local))
@@ -277,6 +278,7 @@ pub async fn usable_models(
     .encode_to_vec();
     match proxy::forward_buffered(&proxy, request).await {
         Ok(upstream) => merge_response(upstream, local),
+        Err(error @ crate::Error::CursorBodyTooLarge { .. }) => Err(error),
         Err(error) => {
             tracing::warn!(%error, "Cursor GetUsableModels upstream unavailable; using local catalog");
             Ok(local_response(local))

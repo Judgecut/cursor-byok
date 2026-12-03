@@ -223,16 +223,30 @@ async fn recorded_reasoning_effort_matches_the_effective_request() {
                     assert!(body["messages"].is_array());
                 }
             }
-            assert_eq!(body["temperature"], 0.25);
-            assert_eq!(body["top_p"].as_f64(), configured.map(|_| 0.8));
             assert_eq!(
-                body[if request_format == RequestFormat::Anthropic {
-                    "stop_sequences"
-                } else {
-                    "stop"
-                }],
-                json!(["done"])
+                body.get("temperature").and_then(Value::as_f64),
+                (request_format != RequestFormat::Anthropic).then_some(0.25)
             );
+            assert_eq!(
+                body.get("top_p").and_then(Value::as_f64),
+                if request_format == RequestFormat::Anthropic {
+                    None
+                } else {
+                    configured.map(|_| 0.8)
+                }
+            );
+            match request_format {
+                RequestFormat::Anthropic => {
+                    assert_eq!(body["stop_sequences"], json!(["done"]));
+                }
+                RequestFormat::OpenAiChat => {
+                    assert_eq!(body["stop"], json!(["done"]));
+                }
+                RequestFormat::OpenAiResponses => {
+                    assert!(body.get("stop").is_none());
+                }
+                RequestFormat::Gemini => unreachable!("tested separately"),
+            }
             let sent_effort = body.pointer(effort_pointer).and_then(Value::as_str);
             assert_eq!(
                 sent_effort, expected,
@@ -316,5 +330,191 @@ async fn incomplete_responses_keep_usage_and_replay() {
         "opaque"
     );
     assert_eq!(endings, 1);
+    server.abort();
+}
+
+#[tokio::test]
+async fn provider_router_enforces_invocation_stream_idle_timeout_and_records_error() {
+    use axum::{body::Body, routing::post};
+    let (_directory, store) = fixtures::temp_store().await;
+    let route = Router::new()
+        .route(
+            "/stalled/v1/chat/completions",
+            post(|| async {
+                let body = Body::from_stream(futures_util::stream::once(async {
+                    Ok::<bytes::Bytes, std::convert::Infallible>(bytes::Bytes::from_static(
+                        b": keepalive\n\n",
+                    ))
+                })
+                .chain(futures_util::stream::pending()));
+                ([(header::CONTENT_TYPE, "text/event-stream")], body)
+            }),
+        )
+        .route(
+            "/slow/v1/chat/completions",
+            post(|| async {
+                let body = Body::from_stream(async_stream::stream! {
+                    tokio::time::sleep(Duration::from_millis(60)).await;
+                    yield Ok::<bytes::Bytes, std::convert::Infallible>(bytes::Bytes::from_static(
+                        b"data: {\"choices\":[{\"delta\":{\"content\":\"slow ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+                    ));
+                });
+                ([(header::CONTENT_TYPE, "text/event-stream")], body)
+            }),
+        );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, route).await.unwrap() });
+
+    let runtime = PluginRuntime::managed().unwrap();
+    let plugins = PluginRegistry::managed(store.clone(), runtime, "test".into()).unwrap();
+    let clients = NetworkClients::new(store.clone());
+    // Router keeps the 30-minute default while per-invocation limit enforces 50ms.
+    let router = ProviderRouter::new(
+        store.clone(),
+        plugins,
+        clients,
+        Duration::from_secs(30),
+        Duration::from_secs(30 * 60),
+    );
+
+    let stalled_provider = store
+        .create_provider(&ProviderConfigInput {
+            icon: None,
+            sort_order: 0,
+            name: "Stalled".into(),
+            base_url: format!("http://{address}/stalled/v1"),
+            api_key: "test-key".into(),
+            custom_headers_enabled: false,
+            custom_headers: json!({}),
+        })
+        .await
+        .unwrap();
+    let stalled_model = store
+        .create_model(&ModelConfigInput {
+            provider_id: stalled_provider.provider_id,
+            request_format: RequestFormat::OpenAiChat,
+            request_url_override: None,
+            extra_params_enabled: false,
+            extra_params: json!({}),
+            sort_order: 0,
+            display_name: "Stalled Chat".into(),
+            tooltip_data: "Stalled Chat".into(),
+            model_id: "gpt-stalled".into(),
+            reasoning_effort: None,
+            context_window_tokens: None,
+            max_output_tokens: None,
+            anthropic_thinking_effort: None,
+            thinking_budget_tokens: None,
+        })
+        .await
+        .unwrap();
+
+    let mut stalled_spec = ModelSpec::new(&stalled_model.model_hash);
+    stalled_spec.stream_idle_timeout = Some(Duration::from_millis(50));
+    let stalled_call_id = uuid::Uuid::new_v4().to_string();
+    let mut stalled_stream = router.stream(
+        ModelInvocation {
+            call_id: stalled_call_id.clone(),
+            run_id: "run-stalled".into(),
+            conversation_id: "conv-stalled".into(),
+            provider_call_index: 0,
+            origin: CallOrigin::Run,
+            request: ModelRequest {
+                prompt: PromptSpec {
+                    instructions: String::new(),
+                    tools: Vec::new(),
+                },
+                model: stalled_spec,
+                history: Vec::new(),
+            },
+        },
+        CancellationToken::new(),
+    );
+    let mut stalled_err = None;
+    while let Some(event) = stalled_stream.next().await {
+        if let Err(err) = event {
+            stalled_err = Some(err);
+            break;
+        }
+    }
+    let stalled_err = stalled_err.expect("stalled upstream must yield timeout error");
+    assert!(
+        stalled_err
+            .to_string()
+            .contains("provider stream idle timeout"),
+        "{stalled_err}"
+    );
+    let stalled_call = store.llm_call(&stalled_call_id).await.unwrap().unwrap();
+    assert_eq!(stalled_call.status, "error");
+    assert_eq!(stalled_call.error_kind.as_deref(), Some("provider"));
+    assert!(stalled_call
+        .error_message
+        .as_deref()
+        .is_some_and(|msg| msg.contains("provider stream idle timeout")));
+
+    let slow_provider = store
+        .create_provider(&ProviderConfigInput {
+            icon: None,
+            sort_order: 1,
+            name: "Slow".into(),
+            base_url: format!("http://{address}/slow/v1"),
+            api_key: "test-key".into(),
+            custom_headers_enabled: false,
+            custom_headers: json!({}),
+        })
+        .await
+        .unwrap();
+    let slow_model = store
+        .create_model(&ModelConfigInput {
+            provider_id: slow_provider.provider_id,
+            request_format: RequestFormat::OpenAiChat,
+            request_url_override: None,
+            extra_params_enabled: false,
+            extra_params: json!({}),
+            sort_order: 1,
+            display_name: "Slow Chat".into(),
+            tooltip_data: "Slow Chat".into(),
+            model_id: "gpt-slow".into(),
+            reasoning_effort: None,
+            context_window_tokens: None,
+            max_output_tokens: None,
+            anthropic_thinking_effort: None,
+            thinking_budget_tokens: None,
+        })
+        .await
+        .unwrap();
+
+    let mut slow_spec = ModelSpec::new(&slow_model.model_hash);
+    slow_spec.stream_idle_timeout = Some(Duration::from_millis(300));
+    let slow_call_id = uuid::Uuid::new_v4().to_string();
+    let mut slow_stream = router.stream(
+        ModelInvocation {
+            call_id: slow_call_id.clone(),
+            run_id: "run-slow".into(),
+            conversation_id: "conv-slow".into(),
+            provider_call_index: 0,
+            origin: CallOrigin::Run,
+            request: ModelRequest {
+                prompt: PromptSpec {
+                    instructions: String::new(),
+                    tools: Vec::new(),
+                },
+                model: slow_spec,
+                history: Vec::new(),
+            },
+        },
+        CancellationToken::new(),
+    );
+    let mut text = String::new();
+    while let Some(event) = slow_stream.next().await {
+        if let cursor_server::provider::ModelEvent::TextDelta(delta) = event.unwrap() {
+            text.push_str(&delta);
+        }
+    }
+    assert_eq!(text, "slow ok");
+    let slow_call = store.llm_call(&slow_call_id).await.unwrap().unwrap();
+    assert_eq!(slow_call.status, "completed");
+
     server.abort();
 }

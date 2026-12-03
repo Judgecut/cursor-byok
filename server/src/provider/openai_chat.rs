@@ -64,7 +64,12 @@ impl Provider for OpenAiChatProvider {
         let config = self.config.clone();
         let recorder = self.recorder.clone();
         Box::pin(try_stream! {
-            let ModelInvocation { call_id, request, .. } = invocation;
+            let ModelInvocation {
+                call_id,
+                conversation_id,
+                request,
+                ..
+            } = invocation;
             tracing::debug!(
                 model = %request.model.model_id,
                 call_id = %call_id,
@@ -86,7 +91,7 @@ impl Provider for OpenAiChatProvider {
             }
             apply_model(&mut body, &request.model, config.max_output_tokens)?;
             merge_extra_params(&mut body, &request.model.extra_params)?;
-            apply_openai_prompt_cache_key(&mut body, &request.model.model_id)?;
+            apply_openai_prompt_cache_key(&mut body, &request.model.model_id, &conversation_id)?;
             apply_body_allowlist(&mut body, config.allowed_body_fields.as_ref())?;
             let request_headers = recorded_headers(&config, &[("content-type", "application/json")]);
             if let Some(recorder) = &recorder {
@@ -252,16 +257,19 @@ fn openai_chat_messages(instructions: &str, messages: &[ProjectedMessage]) -> Re
             }
             ProjectedContent::Assistant {
                 text,
+                thinking,
                 replay_state,
                 calls,
-                ..
             } => {
                 let replay_reasoning = replay_state
                     .as_ref()
                     .filter(|state| state.provider_kind == "openai_chat")
                     .and_then(|state| state.value.get("reasoning_content"))
                     .and_then(Value::as_str)
-                    .filter(|reasoning| !reasoning.is_empty());
+                    .filter(|reasoning| !reasoning.is_empty())
+                    .or_else(|| {
+                        (!thinking.is_empty() && !calls.is_empty()).then_some(thinking.as_str())
+                    });
 
                 // Chat Completions rejects an empty assistant content string. Tool-call
                 // assistant messages use null content, while an assistant with no visible
@@ -465,5 +473,28 @@ mod tests {
     fn a_truncated_response_stays_truncated_even_with_tool_calls() {
         assert_eq!(map_finish("length", true), FinishReason::Length);
         assert_eq!(map_finish("length", false), FinishReason::Length);
+    }
+
+    #[test]
+    fn cross_protocol_tool_calls_replay_assistant_thinking_as_reasoning_content() {
+        let messages = vec![ProjectedMessage {
+            message_id: "assistant-1".into(),
+            role: Role::Assistant,
+            content: ProjectedContent::Assistant {
+                text: String::new(),
+                thinking: "step 1".into(),
+                replay_state: None,
+                calls: vec![ToolCallContent {
+                    index: 0,
+                    call_id: "call_1".into(),
+                    name: "lookup".into(),
+                    arguments: json!({"q": 1}),
+                }],
+            },
+        }];
+        let projected = openai_chat_messages("", &messages).unwrap();
+        assert_eq!(projected[0]["reasoning_content"], "step 1");
+        assert!(projected[0]["content"].is_null());
+        assert_eq!(projected[0]["tool_calls"][0]["id"], "call_1");
     }
 }

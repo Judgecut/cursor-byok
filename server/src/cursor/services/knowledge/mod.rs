@@ -8,7 +8,7 @@ mod sync;
 use std::sync::Arc;
 
 use axum::{
-    body::{to_bytes, Body, Bytes},
+    body::{Body, Bytes},
     extract::Extension,
     http::{header, Request, Response},
 };
@@ -327,9 +327,7 @@ pub async fn remove(
 
 async fn buffered(request: Request<Body>) -> Result<(axum::http::request::Parts, Bytes)> {
     let (parts, body) = request.into_parts();
-    let body = to_bytes(body, usize::MAX)
-        .await
-        .map_err(|error| crate::Error::Protocol(format!("cannot read request body: {error}")))?;
+    let body = proxy::read_request_body(body).await?;
     Ok((parts, body))
 }
 

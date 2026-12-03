@@ -1,6 +1,6 @@
 //! Routes Cursor metadata calls according to the supplied authentication token.
 use axum::{
-    body::{to_bytes, Body},
+    body::Body,
     extract::{Extension, Request},
     http::{header, HeaderValue, Response},
 };
@@ -62,9 +62,7 @@ async fn route<M: Message>(
 }
 
 async fn consume_body(request: Request<Body>) -> Result<()> {
-    to_bytes(request.into_body(), usize::MAX)
-        .await
-        .map_err(|error| crate::Error::Protocol(format!("cannot read request body: {error}")))?;
+    proxy::read_request_body(request.into_body()).await?;
     Ok(())
 }
 

@@ -1,6 +1,6 @@
 //! Implements Cursor account information services.
 use axum::{
-    body::{to_bytes, Body},
+    body::Body,
     extract::Extension,
     http::{header, HeaderValue, Request, Response},
 };
@@ -287,6 +287,7 @@ pub async fn stripe_profile(
     let origin = request.headers().get(header::ORIGIN).cloned();
     let upstream_response = match proxy::forward_buffered(&upstream, request).await {
         Ok(response) => response,
+        Err(error @ crate::Error::CursorBodyTooLarge { .. }) => return Err(error),
         Err(error) if free_entitlements.is_confirmed_free(&request_headers) => {
             tracing::warn!(%error, "using cached Free entitlement after Stripe upstream failure");
             return local_stripe_profile(origin);
@@ -378,9 +379,7 @@ async fn local_or_forward(
 }
 
 async fn consume_body(request: Request<Body>) -> Result<()> {
-    to_bytes(request.into_body(), usize::MAX)
-        .await
-        .map_err(|error| crate::Error::Protocol(format!("cannot read request body: {error}")))?;
+    proxy::read_request_body(request.into_body()).await?;
     Ok(())
 }
 

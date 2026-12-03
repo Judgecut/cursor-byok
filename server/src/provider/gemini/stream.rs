@@ -4,6 +4,7 @@ use bytes::Bytes;
 use eventsource_stream::Eventsource;
 use futures_util::{stream, Stream, StreamExt};
 use serde_json::Value;
+use tokio::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
 use crate::{config::ProviderConfig, Error, Result};
@@ -16,6 +17,8 @@ use super::super::{
 const MAX_CONTINUATIONS: usize = 64;
 const MAX_RECOVERIES: usize = 2;
 const MAX_JSON_RESPONSE_BYTES: usize = 1024 * 1024;
+const MAX_PENDING_BYTES: usize = 32 * 1024 * 1024;
+const TERMINAL_DRAIN_WINDOW: Duration = Duration::from_secs(2);
 
 pub(super) enum Frame {
     Data { status: u16, value: Value },
@@ -39,23 +42,26 @@ pub(super) fn frames(
             {
                 body["continuationToken"] = token.clone().into();
             }
-            let attempt = send_once("Gemini", || client.post(&config.request_url).headers(config.custom_headers.clone()).header("x-goog-api-key", &config.api_key).json(&body), &cancellation, recorder.as_ref()).await?;
+            let attempt = send_once("Gemini", || client.post(&config.request_url).header("x-goog-api-key", &config.api_key).headers(config.custom_headers.clone()).json(&body), &cancellation, recorder.as_ref()).await?;
             let Attempt::Response(response) = attempt else { return };
             let status = response.status().as_u16();
             let incoming = response_values(response, recorder.clone());
             futures_util::pin_mut!(incoming);
             let mut pending = Vec::new();
+            let mut pending_bytes = 0usize;
             let mut terminal = false;
+            let mut terminal_deadline = None;
             let mut needs_continuation = false;
             let mut continuation = None;
             let mut transport_error = None;
             while let Some(value) = tokio::select! {
                 biased;
                 _ = cancellation.cancelled() => return,
+                _ = wait_for_terminal_deadline(terminal_deadline) => None,
                 value = incoming.next() => value,
             }
             {
-                let value = match value
+                let (value, wire_bytes) = match value
                 {
                     Ok(value) => value,
                     Err(error) =>
@@ -81,6 +87,10 @@ pub(super) fn frames(
                     needs_continuation = true;
                     continuation = token.filter(|token| Some(*token) != sent.as_deref()).map(str::to_owned);
                 }
+                if !terminal && reason.is_some()
+                {
+                    terminal_deadline = Some(Instant::now() + TERMINAL_DRAIN_WINDOW);
+                }
                 terminal |= reason.is_some() || failed;
                 let committed = token.filter(|token| Some(*token) != checkpoint.as_deref());
                 if terminal || committed.is_some() || checkpoint.is_none()
@@ -94,10 +104,16 @@ pub(super) fn frames(
                     {
                         yield Frame::Data { status, value };
                     }
+                    pending_bytes = 0;
                     yield Frame::Data { status, value };
                 }
                 else
                 {
+                    pending_bytes = pending_bytes.saturating_add(wire_bytes).saturating_add(std::mem::size_of::<Value>());
+                    if pending_bytes > MAX_PENDING_BYTES
+                    {
+                        Err(Error::Provider("Gemini uncommitted response exceeds the replay buffer limit".into()))?;
+                    }
                     pending.push(value);
                 }
                 if failed
@@ -116,7 +132,7 @@ pub(super) fn frames(
             }
             else if terminal
             {
-                if let Some(error) = transport_error
+                if let Some(error) = transport_error.filter(|error| !recoverable(error))
                 {
                     Err(error)?;
                 }
@@ -139,6 +155,13 @@ pub(super) fn frames(
     }
 }
 
+async fn wait_for_terminal_deadline(deadline: Option<Instant>) {
+    match deadline {
+        Some(deadline) => tokio::time::sleep_until(deadline).await,
+        None => std::future::pending().await,
+    }
+}
+
 fn recoverable(error: &Error) -> bool {
     matches!(error, Error::Http(_) | Error::Io(_))
 }
@@ -146,7 +169,7 @@ fn recoverable(error: &Error) -> bool {
 fn response_values(
     response: reqwest::Response,
     recorder: Option<CallRecorder>,
-) -> impl Stream<Item = Result<Value>> {
+) -> impl Stream<Item = Result<(Value, usize)>> {
     try_stream! {
         let status = response.status().as_u16();
         let chunks = response.bytes_stream().then(move |chunk| {
@@ -205,7 +228,7 @@ fn response_values(
             {
                 Err(Error::Upstream { status: Some(status), code: None, message: "Gemini streaming endpoint returned ordinary JSON without an error".into() })?;
             }
-            yield value;
+            yield (value, first.len());
             return;
         }
         let events = stream::iter([Ok(Bytes::from(first))]).chain(chunks).eventsource();
@@ -213,7 +236,7 @@ fn response_values(
         while let Some(event) = events.next().await
         {
             let event = event.map_err(|error| map_sse_error("Gemini", error))?;
-            yield serde_json::from_str(&event.data)?;
+            yield (serde_json::from_str(&event.data)?, event.data.len());
         }
     }
 }

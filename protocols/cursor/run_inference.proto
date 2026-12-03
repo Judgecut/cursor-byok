@@ -24,6 +24,7 @@ message RunInferenceRunRequest {
 message RunInferenceInvokeModel {
   string invocation_id = 1;
   InferenceStreamRequest request = 2;
+  int32 purpose = 3;
   RunInferenceDeltaBase delta_base = 5;
   bytes config_fingerprint = 6;
   RunInferenceCompressedRequest compressed_request = 7;
@@ -62,6 +63,7 @@ message RunInferenceRunReady {
   bool supports_self_summary = 2;
   optional string routed_model_display_name = 3;
   RunInferencePromptModelMetadata prompt_model_metadata = 4;
+  RunInferenceSummarizationConfig summarization = 5;
   bool accepts_client_heartbeat = 7;
   bool accepts_agent_events = 8;
   bool accepts_aborted_finish = 13;
@@ -70,6 +72,23 @@ message RunInferenceRunReady {
   bool accepts_client_first_call_timings = 16;
   bytes config_fingerprint = 17;
   bool accepts_delta_invocations = 18;
+  optional string self_summary_flavor = 21;
+}
+
+message RunInferenceSummarizationConfig {
+  InferenceRequestedModel model = 1;
+  bool is_fallback_to_main_model = 2;
+  int32 max_prompt_chars = 3;
+  RunInferenceBackgroundSummarizationConfig background = 4;
+}
+
+message RunInferenceBackgroundSummarizationConfig {
+  optional int32 unused_tokens_threshold_to_start = 1;
+  optional double unused_percent_tokens_threshold_to_start = 2;
+  optional int32 unused_tokens_threshold_to_persist = 3;
+  optional double unused_percent_tokens_threshold_to_persist = 4;
+  bool require_trigger_threshold_for_mid_loop_persist = 5;
+  bool discard_on_error = 6;
 }
 
 message RunInferencePromptModelMetadata {

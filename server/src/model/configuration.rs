@@ -589,6 +589,8 @@ pub struct ModelSpec {
     pub supports_image_generation: bool,
     #[serde(default)]
     pub extra_params: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_idle_timeout: Option<std::time::Duration>,
 }
 
 impl ModelSpec {
@@ -602,6 +604,7 @@ impl ModelSpec {
             context_window_tokens: None,
             supports_image_generation: false,
             extra_params: serde_json::json!({}),
+            stream_idle_timeout: None,
         }
     }
 }
