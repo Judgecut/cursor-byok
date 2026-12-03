@@ -19,7 +19,7 @@ await module.evaluate();
 
 const {
   CONTRIBUTION_LEVEL_COLORS,
-  CONTRIBUTION_YEAR_DAYS,
+  CONTRIBUTION_WINDOW_DAYS,
   buildCalendarLayout,
   buildContributionSeries,
   sliceContributionData,
@@ -36,7 +36,7 @@ function makeSeries(startDate, count, tokenForIndex) {
 }
 
 test("empty input returns empty slice and null layout/series/summary across all windows", () => {
-  assert.equal(CONTRIBUTION_YEAR_DAYS, 365);
+  assert.deepEqual({ ...CONTRIBUTION_WINDOW_DAYS }, { year: 365, month: 30, week: 7 });
   assert.equal(CONTRIBUTION_LEVEL_COLORS.length, 5);
 
   for (const window of ["year", "month", "week"]) {
@@ -47,7 +47,7 @@ test("empty input returns empty slice and null layout/series/summary across all 
   }
 });
 
-test("sliceContributionData slices year as rolling 365 days, month from the 1st, and week from Monday", () => {
+test("sliceContributionData uses rolling calendar-day windows including the latest day", () => {
   // 400 days from 2025-10-14 through 2026-11-17 (Tuesday)
   const series = makeSeries("2025-10-14", 400, (index) => index * 10);
   const reversed = [...series].reverse();
@@ -58,14 +58,14 @@ test("sliceContributionData slices year as rolling 365 days, month from the 1st,
   assert.equal(yearSlice[364].date, "2026-11-17");
 
   const monthSlice = sliceContributionData(reversed, "month");
-  assert.equal(monthSlice.length, 17);
-  assert.equal(monthSlice[0].date, "2026-11-01");
-  assert.equal(monthSlice[16].date, "2026-11-17");
+  assert.equal(monthSlice.length, 30);
+  assert.equal(monthSlice[0].date, "2026-10-19");
+  assert.equal(monthSlice[29].date, "2026-11-17");
 
   const weekSlice = sliceContributionData(reversed, "week");
-  assert.equal(weekSlice.length, 2);
-  assert.equal(weekSlice[0].date, "2026-11-16");
-  assert.equal(weekSlice[1].date, "2026-11-17");
+  assert.equal(weekSlice.length, 7);
+  assert.equal(weekSlice[0].date, "2026-11-11");
+  assert.equal(weekSlice[6].date, "2026-11-17");
 
   // Week crossing month boundary: latest day is Sunday 2026-11-01 -> week starts Monday 2026-10-26
   const crossMonth = makeSeries("2026-10-20", 13, (index) => (index + 1) * 10);
@@ -74,9 +74,11 @@ test("sliceContributionData slices year as rolling 365 days, month from the 1st,
   assert.equal(crossMonthWeek[0].date, "2026-10-26");
   assert.equal(crossMonthWeek[6].date, "2026-11-01");
 
-  const crossMonthMonth = sliceContributionData(crossMonth, "month");
-  assert.equal(crossMonthMonth.length, 1);
-  assert.equal(crossMonthMonth[0].date, "2026-11-01");
+  assert.equal(sliceContributionData(crossMonth, "month").length, 13);
+
+  const sparse = [series[0], series.at(-8), series.at(-7), series.at(-1)];
+  assert.deepEqual(Array.from(sliceContributionData(sparse, "year"), (day) => day.date), ["2026-11-10", "2026-11-11", "2026-11-17"]);
+  assert.deepEqual(Array.from(sliceContributionData(sparse, "week"), (day) => day.date), ["2026-11-11", "2026-11-17"]);
 });
 
 test("buildCalendarLayout computes year 7-row grid, month ticks, and levels", () => {
@@ -119,39 +121,36 @@ test("buildCalendarLayout computes year 7-row grid, month ticks, and levels", ()
   assert.equal(layout.axisTicks[0].column, 0);
 });
 
-test("buildCalendarLayout computes month grid from the 1st of the current month and weekly date ticks", () => {
-  // 2026-10-14 (Wed) -> 2026-11-17 (Tue), 35 days; current month is Nov 1 (Sun) -> Nov 17 (Tue), 17 days
+test("buildCalendarLayout computes a rolling 30-day grid and weekly date ticks", () => {
   const series = makeSeries("2026-10-14", 35, (index) => (index + 1) * 10);
   const layout = buildCalendarLayout(series, "month", "en-US");
   assert.ok(layout);
   assert.equal(layout.window, "month");
   assert.equal(layout.rowCount, 7);
-  assert.equal(layout.cells.length, 17);
-  assert.equal(layout.columnCount, 4);
+  assert.equal(layout.cells.length, 30);
+  assert.equal(layout.columnCount, 5);
 
-  // 2026-11-01 is Sunday (row 6), column 0
-  assert.equal(layout.cells[0].date, "2026-11-01");
-  assert.equal(layout.cells[0].row, 6);
+  assert.equal(layout.cells[0].date, "2026-10-19");
+  assert.equal(layout.cells[0].row, 0);
   assert.equal(layout.cells[0].column, 0);
-  // 2026-11-02 is Monday (row 0), column 1
-  assert.equal(layout.cells[1].date, "2026-11-02");
-  assert.equal(layout.cells[1].row, 0);
-  assert.equal(layout.cells[1].column, 1);
+  assert.equal(layout.cells[13].date, "2026-11-01");
+  assert.equal(layout.cells[13].row, 6);
+  assert.equal(layout.cells[13].column, 1);
 
   // One tick per column using the first cell date in that column
   assert.deepEqual(
     Array.from(layout.axisTicks, (tick) => ({ key: tick.key, text: tick.text, column: tick.column })),
     [
-      { key: "2026-11-01", text: "11/1", column: 0 },
-      { key: "2026-11-02", text: "11/2", column: 1 },
-      { key: "2026-11-09", text: "11/9", column: 2 },
-      { key: "2026-11-16", text: "11/16", column: 3 },
+      { key: "2026-10-19", text: "10/19", column: 0 },
+      { key: "2026-10-26", text: "10/26", column: 1 },
+      { key: "2026-11-02", text: "11/2", column: 2 },
+      { key: "2026-11-09", text: "11/9", column: 3 },
+      { key: "2026-11-16", text: "11/16", column: 4 },
     ],
   );
 });
 
-test("buildCalendarLayout computes week single-row card layout starting from Monday and handles partial or invalid data", () => {
-  // 15 days from 2026-11-01 (Sun) through 2026-11-15 (Sun); current week is Mon 2026-11-09 .. Sun 2026-11-15
+test("buildCalendarLayout uses the last seven days in the single-row heatmap and handles invalid data", () => {
   const series = makeSeries("2026-11-01", 15, (index) => {
     if (index === 0) return 10000;
     if (index === 8) return -50;
@@ -190,19 +189,18 @@ test("buildCalendarLayout computes week single-row card layout starting from Mon
   assert.equal(weekLayout.axisTicks[0].key, "2026-11-09");
   assert.match(weekLayout.axisTicks[0].text, /Mon.*11\/9/);
 
-  // Mid-week series ending on Wednesday 2026-11-11 -> slices Mon 11/9 .. Wed 11/11 (3 days)
+  // A window ending on Wednesday starts on the previous Thursday.
   const partial = makeSeries("2026-11-05", 7, (index) => (index + 1) * 50);
   const partialWeek = buildCalendarLayout(partial, "week", "zh-CN");
   assert.ok(partialWeek);
   assert.equal(partialWeek.rowCount, 1);
-  assert.equal(partialWeek.columnCount, 3);
-  assert.equal(partialWeek.cells.length, 3);
-  assert.equal(partialWeek.cells[0].date, "2026-11-09");
-  assert.equal(partialWeek.axisTicks.length, 3);
+  assert.equal(partialWeek.columnCount, 7);
+  assert.equal(partialWeek.cells.length, 7);
+  assert.equal(partialWeek.cells[0].date, "2026-11-05");
+  assert.equal(partialWeek.axisTicks.length, 7);
 });
 
 test("summarizeContribution computes window-scoped totals, streaks, peaks, averages, and ranges", () => {
-  // Series ending on Thursday 2026-11-12 -> week starts Monday 2026-11-09 (4 days), month starts 2026-11-01 (12 days)
   const series = [
     { date: "2026-10-31", tokens: 50000, totalCost: "1" },
     { date: "2026-11-01", tokens: 9000, totalCost: "0.1" },
@@ -221,27 +219,27 @@ test("summarizeContribution computes window-scoped totals, streaks, peaks, avera
 
   const weekSummary = summarizeContribution(series, "week");
   assert.ok(weekSummary);
-  assert.equal(weekSummary.windowDays, 4);
-  assert.equal(weekSummary.totalTokens, 600);
-  assert.equal(weekSummary.activeDays, 3);
-  assert.equal(weekSummary.activeRateLabel, "75%");
-  assert.equal(weekSummary.averageActiveTokens, 200);
-  assert.equal(weekSummary.totalCost, "0.9");
+  assert.equal(weekSummary.windowDays, 7);
+  assert.equal(weekSummary.totalTokens, 900);
+  assert.equal(weekSummary.activeDays, 4);
+  assert.equal(weekSummary.activeRateLabel, "57.1%");
+  assert.equal(weekSummary.averageActiveTokens, 225);
+  assert.equal(weekSummary.totalCost, "1");
   assert.equal(weekSummary.longestStreak, 2);
-  assert.deepEqual({ ...weekSummary.peakDay }, { date: "2026-11-10", tokens: 300 });
-  assert.equal(weekSummary.dateRangeLabel, "2026-11-09 ~ 2026-11-12");
+  assert.deepEqual({ ...weekSummary.peakDay }, { date: "2026-11-06", tokens: 300 });
+  assert.equal(weekSummary.dateRangeLabel, "2026-11-06 ~ 2026-11-12");
 
   const monthSummary = summarizeContribution(series, "month");
   assert.ok(monthSummary);
-  assert.equal(monthSummary.windowDays, 12);
-  assert.equal(monthSummary.totalTokens, 28000);
-  assert.equal(monthSummary.activeDays, 8);
-  assert.equal(monthSummary.activeRateLabel, "66.7%");
-  assert.equal(monthSummary.averageActiveTokens, 3500);
-  assert.equal(monthSummary.totalCost, "1.4");
-  assert.equal(monthSummary.longestStreak, 3);
-  assert.deepEqual({ ...monthSummary.peakDay }, { date: "2026-11-01", tokens: 9000 });
-  assert.equal(monthSummary.dateRangeLabel, "2026-11-01 ~ 2026-11-12");
+  assert.equal(monthSummary.windowDays, 13);
+  assert.equal(monthSummary.totalTokens, 78000);
+  assert.equal(monthSummary.activeDays, 9);
+  assert.equal(monthSummary.activeRateLabel, "69.2%");
+  assert.equal(monthSummary.averageActiveTokens, 8667);
+  assert.equal(monthSummary.totalCost, "2.4");
+  assert.equal(monthSummary.longestStreak, 4);
+  assert.deepEqual({ ...monthSummary.peakDay }, { date: "2026-10-31", tokens: 50000 });
+  assert.equal(monthSummary.dateRangeLabel, "2026-10-31 ~ 2026-11-12");
 
   // Single inactive day
   const singleZero = summarizeContribution([{ date: "2026-11-10", tokens: 0, totalCost: "0" }], "week");
@@ -289,19 +287,19 @@ test("buildContributionSeries aligns slicing, levels, maxTokens, and averageActi
 
   const weekSeries = buildContributionSeries(reversed, "week", "en-US");
   assert.ok(weekSeries);
-  assert.equal(weekSeries.points.length, 2);
+  assert.equal(weekSeries.points.length, 7);
   assert.equal(weekSeries.maxTokens, 1000);
-  assert.equal(weekSeries.averageActiveTokens, 600);
-  assert.match(weekSeries.points[0].axisLabel, /Mon.*11\/16/);
-  assert.match(weekSeries.points[1].axisLabel, /Tue.*11\/17/);
-  assert.match(weekSeries.points[0].tooltipLabel, /^2026-11-16 Mon/);
-  assert.match(weekSeries.points[1].tooltipLabel, /^2026-11-17 Tue/);
+  assert.equal(weekSeries.averageActiveTokens, 467);
+  assert.match(weekSeries.points[0].axisLabel, /Wed.*11\/11/);
+  assert.match(weekSeries.points[6].axisLabel, /Tue.*11\/17/);
+  assert.match(weekSeries.points[0].tooltipLabel, /^2026-11-11 Wed/);
+  assert.match(weekSeries.points[6].tooltipLabel, /^2026-11-17 Tue/);
 
   const monthSeries = buildContributionSeries(reversed, "month", "en-US");
   assert.ok(monthSeries);
-  assert.equal(monthSeries.points.length, 17);
-  assert.equal(monthSeries.points[0].axisLabel, "11/1");
-  assert.equal(monthSeries.points[16].axisLabel, "11/17");
+  assert.equal(monthSeries.points.length, 30);
+  assert.equal(monthSeries.points[0].axisLabel, "10/19");
+  assert.equal(monthSeries.points[29].axisLabel, "11/17");
 
   const yearSeries = buildContributionSeries(reversed, "year", "zh-CN");
   assert.ok(yearSeries);

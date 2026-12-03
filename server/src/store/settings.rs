@@ -279,10 +279,10 @@ pub struct CostQuotasPatch {
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 pub enum OverviewRangePreset {
-    #[serde(rename = "ten-minutes")]
-    TenMinutes,
     #[serde(rename = "hour")]
     Hour,
+    #[serde(rename = "twelve-hours")]
+    TwelveHours,
     #[serde(rename = "today")]
     Today,
     #[serde(rename = "week")]

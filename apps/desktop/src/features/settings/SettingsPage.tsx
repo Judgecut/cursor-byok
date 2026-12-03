@@ -316,7 +316,7 @@ export function SettingsPage() {
             <div className={styles.refreshIntervalText}>
               <label htmlFor={refreshIntervalInputId}>{t("主页自动刷新间隔（秒）")}</label>
               <small>
-                {t("默认 {seconds} 秒。仅在数据概览页处于当前页面且窗口可见时按该间隔刷新。", {
+                {t("默认 {seconds} 秒。概览页可见且窗口聚焦时按该间隔刷新，重新聚焦后立即刷新一次。", {
                   seconds: DEFAULT_HOME_REFRESH_INTERVAL_SECONDS,
                 })}
               </small>

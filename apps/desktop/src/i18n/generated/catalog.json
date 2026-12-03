@@ -162,7 +162,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 941,
+          "line": 932,
           "column": 117
         },
         {
@@ -260,18 +260,6 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 187,
           "column": 27
-        }
-      ]
-    },
-    "054bbcb7e25368f7": {
-      "source": "周度活动日历（本周，按当前供应商筛选）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 423,
-          "column": 11
         }
       ]
     },
@@ -479,7 +467,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 354,
+          "line": 253,
           "column": 9
         },
         {
@@ -759,7 +747,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 210,
+          "line": 209,
           "column": 17
         }
       ]
@@ -1080,6 +1068,20 @@
         }
       ]
     },
+    "140ada3239978357": {
+      "source": "近 {days} 天的 Token 用量日历",
+      "kind": "template",
+      "placeholders": [
+        "days"
+      ],
+      "refs": [
+        {
+          "file": "features/home/charts/ContributionCalendarChart.tsx",
+          "line": 403,
+          "column": 21
+        }
+      ]
+    },
     "146da2e2a991493e": {
       "source": "获取中…",
       "kind": "text",
@@ -1101,18 +1103,6 @@
           "file": "features/settings/ModelPricingCard.tsx",
           "line": 406,
           "column": 68
-        }
-      ]
-    },
-    "15347660fa459841": {
-      "source": "过去一年的 Token 用量曲线图",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 411,
-          "column": 11
         }
       ]
     },
@@ -1139,8 +1129,8 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 930,
-          "column": 7
+          "line": 900,
+          "column": 28
         }
       ]
     },
@@ -1151,7 +1141,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 865,
+          "line": 839,
           "column": 9
         }
       ]
@@ -1247,18 +1237,6 @@
         }
       ]
     },
-    "190562c945e5bb25": {
-      "source": "过去一年的 Token 用量柱状图",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 395,
-          "column": 11
-        }
-      ]
-    },
     "193d2229107c6858": {
       "source": "含 {count} 次用量不完整",
       "kind": "template",
@@ -1280,7 +1258,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 892,
+          "line": 866,
           "column": 22
         }
       ]
@@ -1323,7 +1301,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 1042,
+          "line": 1003,
           "column": 26
         }
       ]
@@ -1608,12 +1586,12 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 841,
+          "line": 815,
           "column": 9
         },
         {
           "file": "features/home/HomePage.tsx",
-          "line": 931,
+          "line": 922,
           "column": 11
         }
       ]
@@ -1656,18 +1634,6 @@
           "file": "features/calls/CallDetails.tsx",
           "line": 88,
           "column": 12
-        }
-      ]
-    },
-    "2004a20c129fc340": {
-      "source": "本月的 Token 用量",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 383,
-          "column": 9
         }
       ]
     },
@@ -2132,7 +2098,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 1079,
+          "line": 1040,
           "column": 21
         }
       ]
@@ -2737,6 +2703,20 @@
         }
       ]
     },
+    "358bf1060400111e": {
+      "source": "近 {days} 天的 Token 用量",
+      "kind": "template",
+      "placeholders": [
+        "days"
+      ],
+      "refs": [
+        {
+          "file": "features/home/charts/ContributionCalendarChart.tsx",
+          "line": 382,
+          "column": 28
+        }
+      ]
+    },
     "35a6bd1badb54d77": {
       "source": "样本 {count} 条",
       "kind": "template",
@@ -2748,18 +2728,6 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 202,
           "column": 7
-        }
-      ]
-    },
-    "35e476347af4ab79": {
-      "source": "本月的 Token 用量柱状图",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 397,
-          "column": 13
         }
       ]
     },
@@ -3112,12 +3080,12 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 346,
+          "line": 347,
           "column": 11
         },
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 654,
+          "line": 628,
           "column": 16
         }
       ]
@@ -3436,18 +3404,6 @@
         }
       ]
     },
-    "43254290783a7c87": {
-      "source": "本周的 Token 用量曲线图",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 414,
-          "column": 13
-        }
-      ]
-    },
     "439e864e8324379f": {
       "source": "尚未同步",
       "kind": "text",
@@ -3648,18 +3604,6 @@
         }
       ]
     },
-    "4836e1c8566ffe77": {
-      "source": "本周的 Token 用量日历",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 429,
-          "column": 11
-        }
-      ]
-    },
     "4862ea091cbe0ebc": {
       "source": "选择公开价目表条目",
       "kind": "text",
@@ -3679,7 +3623,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 907,
+          "line": 881,
           "column": 11
         }
       ]
@@ -3809,7 +3753,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 355,
+          "line": 254,
           "column": 9
         },
         {
@@ -3961,7 +3905,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 904,
+          "line": 878,
           "column": 71
         }
       ]
@@ -4186,18 +4130,6 @@
         }
       ]
     },
-    "5068927be60187e2": {
-      "source": "月度活动日历（本月，按当前供应商筛选）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 422,
-          "column": 11
-        }
-      ]
-    },
     "50ae1d3c46e4bbd2": {
       "source": "未上报缓存调用：{count} 次（不计入真实命中率分母）",
       "kind": "template",
@@ -4231,7 +4163,7 @@
       "refs": [
         {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 44,
+          "line": 45,
           "column": 30
         }
       ]
@@ -4317,7 +4249,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 914,
+          "line": 905,
           "column": 69
         }
       ]
@@ -4444,7 +4376,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 352,
+          "line": 251,
           "column": 7
         },
         {
@@ -4667,18 +4599,6 @@
         }
       ]
     },
-    "59d846d25522459a": {
-      "source": "本周的 Token 用量",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 384,
-          "column": 9
-        }
-      ]
-    },
     "5a284a1a2be8da0e": {
       "source": "从本机旧版配置读取模型；确认前会显示新增和已存在的模型。",
       "kind": "text",
@@ -4801,7 +4721,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 870,
+          "line": 844,
           "column": 9
         }
       ]
@@ -5141,7 +5061,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 860,
+          "line": 834,
           "column": 9
         }
       ]
@@ -5153,7 +5073,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 886,
+          "line": 860,
           "column": 22
         }
       ]
@@ -5281,6 +5201,20 @@
         }
       ]
     },
+    "643f71e13c77cc97": {
+      "source": "活动日历（近 {days} 天，按当前供应商筛选）",
+      "kind": "template",
+      "placeholders": [
+        "days"
+      ],
+      "refs": [
+        {
+          "file": "features/home/charts/ContributionCalendarChart.tsx",
+          "line": 401,
+          "column": 12
+        }
+      ]
+    },
     "6449a43900b609a4": {
       "source": "{name} 模型管理",
       "kind": "template",
@@ -5356,7 +5290,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 402,
+          "line": 301,
           "column": 31
         },
         {
@@ -5447,6 +5381,20 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 121,
           "column": 19
+        }
+      ]
+    },
+    "6688cff176d24dd9": {
+      "source": "近 {days} 天的 Token 用量柱状图",
+      "kind": "template",
+      "placeholders": [
+        "days"
+      ],
+      "refs": [
+        {
+          "file": "features/home/charts/ContributionCalendarChart.tsx",
+          "line": 388,
+          "column": 23
         }
       ]
     },
@@ -5621,18 +5569,6 @@
         }
       ]
     },
-    "696dc545c00f3913": {
-      "source": "年度活动曲线图（近 365 天，按当前供应商筛选）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 405,
-          "column": 11
-        }
-      ]
-    },
     "69c3aff8c97aeb2b": {
       "source": "上游未区分思考与可见输出 Token，无法计算生成速度",
       "kind": "text",
@@ -5697,6 +5633,20 @@
           "file": "features/models/CursorModelCards.tsx",
           "line": 506,
           "column": 98
+        }
+      ]
+    },
+    "6ad8e1c31f22abff": {
+      "source": "活动曲线图（近 {days} 天，按当前供应商筛选）",
+      "kind": "template",
+      "placeholders": [
+        "days"
+      ],
+      "refs": [
+        {
+          "file": "features/home/charts/ContributionCalendarChart.tsx",
+          "line": 394,
+          "column": 14
         }
       ]
     },
@@ -5855,21 +5805,6 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 284,
           "column": 11
-        }
-      ]
-    },
-    "70948ebb704bc222": {
-      "source": "本周累计 {total} · 活跃 {active} 天",
-      "kind": "template",
-      "placeholders": [
-        "total",
-        "active"
-      ],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 940,
-          "column": 9
         }
       ]
     },
@@ -6339,7 +6274,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 854,
+          "line": 828,
           "column": 61
         }
       ]
@@ -6385,18 +6320,6 @@
         }
       ]
     },
-    "7fdeb17f86d89187": {
-      "source": "月度活动曲线图（本月，按当前供应商筛选）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 407,
-          "column": 13
-        }
-      ]
-    },
     "7fe8603c084eb991": {
       "source": "费用",
       "kind": "text",
@@ -6404,8 +6327,22 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 924,
+          "line": 915,
           "column": 11
+        }
+      ]
+    },
+    "8001daa0a8f2468f": {
+      "source": "近 {days} 天的 Token 用量曲线图",
+      "kind": "template",
+      "placeholders": [
+        "days"
+      ],
+      "refs": [
+        {
+          "file": "features/home/charts/ContributionCalendarChart.tsx",
+          "line": 396,
+          "column": 23
         }
       ]
     },
@@ -6579,7 +6516,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 1038,
+          "line": 999,
           "column": 50
         }
       ]
@@ -6772,18 +6709,6 @@
         }
       ]
     },
-    "86444edfab5dfb1f": {
-      "source": "年度活动柱状图（近 365 天，按当前供应商筛选）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 389,
-          "column": 11
-        }
-      ]
-    },
     "864597982c308d72": {
       "source": "已开启静默启动",
       "kind": "text",
@@ -6851,18 +6776,6 @@
           "file": "features/calls/CallTable.tsx",
           "line": 253,
           "column": 44
-        }
-      ]
-    },
-    "874394e287d63953": {
-      "source": "本周累计",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 928,
-          "column": 9
         }
       ]
     },
@@ -7074,7 +6987,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 854,
+          "line": 828,
           "column": 45
         }
       ]
@@ -7156,18 +7069,6 @@
           "file": "features/calls/CallTable.tsx",
           "line": 245,
           "column": 15
-        }
-      ]
-    },
-    "8d1e245203cdc016": {
-      "source": "周度活动曲线图（本周，按当前供应商筛选）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 408,
-          "column": 13
         }
       ]
     },
@@ -7435,12 +7336,12 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 846,
+          "line": 820,
           "column": 9
         },
         {
           "file": "features/home/HomePage.tsx",
-          "line": 936,
+          "line": 927,
           "column": 11
         }
       ]
@@ -7754,18 +7655,6 @@
         }
       ]
     },
-    "9a5379f09f48c5f9": {
-      "source": "本月累计",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 927,
-          "column": 9
-        }
-      ]
-    },
     "9a84733cc9ab1706": {
       "source": "资源详情",
       "kind": "text",
@@ -7876,6 +7765,18 @@
           "file": "features/models/CursorModelEditor.tsx",
           "line": 191,
           "column": 30
+        }
+      ]
+    },
+    "9c6346929cd873dc": {
+      "source": "近12小时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
+          "line": 44,
+          "column": 37
         }
       ]
     },
@@ -8375,21 +8276,6 @@
         }
       ]
     },
-    "a37aced45979e2da": {
-      "source": "本月累计 {total} · 活跃 {active} 天",
-      "kind": "template",
-      "placeholders": [
-        "total",
-        "active"
-      ],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 936,
-          "column": 9
-        }
-      ]
-    },
     "a3ab741ceb188e9e": {
       "source": "未记录请求内容，请开启详细记录后重试。",
       "kind": "text",
@@ -8423,7 +8309,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 249,
+          "line": 250,
           "column": 22
         },
         {
@@ -8517,7 +8403,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 1061,
+          "line": 1022,
           "column": 50
         },
         {
@@ -8731,7 +8617,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 926,
+          "line": 917,
           "column": 69
         }
       ]
@@ -8986,12 +8872,12 @@
         },
         {
           "file": "features/home/HomePage.tsx",
-          "line": 944,
+          "line": 935,
           "column": 32
         },
         {
           "file": "features/home/HomePage.tsx",
-          "line": 948,
+          "line": 939,
           "column": 25
         },
         {
@@ -9170,20 +9056,6 @@
         }
       ]
     },
-    "b17d61751cc6a198": {
-      "source": "默认 {seconds} 秒。仅在数据概览页处于当前页面且窗口可见时按该间隔刷新。",
-      "kind": "template",
-      "placeholders": [
-        "seconds"
-      ],
-      "refs": [
-        {
-          "file": "features/settings/SettingsPage.tsx",
-          "line": 319,
-          "column": 18
-        }
-      ]
-    },
     "b192d8d149d0c13b": {
       "source": "例如：OpenAI 官方",
       "kind": "text",
@@ -9300,8 +9172,8 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 925,
-          "column": 7
+          "line": 899,
+          "column": 29
         }
       ]
     },
@@ -9324,7 +9196,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 906,
+          "line": 880,
           "column": 55
         }
       ]
@@ -9391,6 +9263,20 @@
           "file": "shared/utils/speedFormat.ts",
           "line": 104,
           "column": 16
+        }
+      ]
+    },
+    "b604d856b52587a1": {
+      "source": "活动柱状图（近 {days} 天，按当前供应商筛选）",
+      "kind": "template",
+      "placeholders": [
+        "days"
+      ],
+      "refs": [
+        {
+          "file": "features/home/charts/ContributionCalendarChart.tsx",
+          "line": 386,
+          "column": 14
         }
       ]
     },
@@ -9852,7 +9738,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 1104,
+          "line": 1065,
           "column": 59
         }
       ]
@@ -9904,18 +9790,6 @@
           "file": "shared/utils/speedFormat.ts",
           "line": 67,
           "column": 16
-        }
-      ]
-    },
-    "be069ec3586a49b4": {
-      "source": "本月的 Token 用量日历",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 428,
-          "column": 11
         }
       ]
     },
@@ -10084,12 +9958,12 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 260,
+          "line": 261,
           "column": 13
         },
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 288,
+          "line": 289,
           "column": 13
         }
       ]
@@ -10118,7 +9992,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 831,
+          "line": 805,
           "column": 63
         }
       ]
@@ -10247,6 +10121,20 @@
         }
       ]
     },
+    "c76860d9e3a246a0": {
+      "source": "默认 {seconds} 秒。概览页可见且窗口聚焦时按该间隔刷新，重新聚焦后立即刷新一次。",
+      "kind": "template",
+      "placeholders": [
+        "seconds"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/SettingsPage.tsx",
+          "line": 319,
+          "column": 18
+        }
+      ]
+    },
     "c7ea2c9bc43134bd": {
       "source": "编辑模型",
       "kind": "text",
@@ -10345,7 +10233,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 940,
+          "line": 931,
           "column": 111
         },
         {
@@ -10495,7 +10383,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 1054,
+          "line": 1015,
           "column": 21
         }
       ]
@@ -10776,7 +10664,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 1087,
+          "line": 1048,
           "column": 50
         }
       ]
@@ -11111,7 +10999,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 904,
+          "line": 878,
           "column": 36
         }
       ]
@@ -11483,18 +11371,6 @@
         }
       ]
     },
-    "e14115de7f7c5795": {
-      "source": "过去一年的 Token 用量",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 381,
-          "column": 7
-        }
-      ]
-    },
     "e14f20d572c02611": {
       "source": "上游调用序号",
       "kind": "text",
@@ -11588,7 +11464,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 836,
+          "line": 810,
           "column": 9
         }
       ]
@@ -11619,30 +11495,6 @@
           "file": "features/cursor-request-logs/CursorRequestLogDetail.tsx",
           "line": 80,
           "column": 6
-        }
-      ]
-    },
-    "e34c3cb7db3f8b71": {
-      "source": "本周的 Token 用量柱状图",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 398,
-          "column": 13
-        }
-      ]
-    },
-    "e39273bcfc6cd0c7": {
-      "source": "周度活动柱状图（本周，按当前供应商筛选）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 392,
-          "column": 13
         }
       ]
     },
@@ -11736,18 +11588,6 @@
           "file": "features/calls/CallDetails.tsx",
           "line": 331,
           "column": 6
-        }
-      ]
-    },
-    "e5043c7a2b408271": {
-      "source": "近10分钟",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
-          "line": 45,
-          "column": 36
         }
       ]
     },
@@ -11893,7 +11733,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 939,
+          "line": 930,
           "column": 109
         }
       ]
@@ -12018,7 +11858,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 1080,
+          "line": 1041,
           "column": 21
         }
       ]
@@ -12044,18 +11884,6 @@
           "file": "features/models/CursorSettingsPage.tsx",
           "line": 386,
           "column": 53
-        }
-      ]
-    },
-    "ee03ec81e2b9589c": {
-      "source": "月度活动柱状图（本月，按当前供应商筛选）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 391,
-          "column": 13
         }
       ]
     },
@@ -12154,7 +11982,7 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 1053,
+          "line": 1014,
           "column": 21
         }
       ]
@@ -12206,20 +12034,8 @@
       "refs": [
         {
           "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 906,
+          "line": 880,
           "column": 38
-        }
-      ]
-    },
-    "f2eaf98c0cae692a": {
-      "source": "本月的 Token 用量曲线图",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 413,
-          "column": 13
         }
       ]
     },
@@ -12341,18 +12157,6 @@
         }
       ]
     },
-    "f4fa9f31ea2ae58d": {
-      "source": "过去一年的 Token 用量日历",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 426,
-          "column": 9
-        }
-      ]
-    },
     "f50276449943286c": {
       "source": "结束时间",
       "kind": "text",
@@ -12420,18 +12224,6 @@
           "file": "shared/ui/CurrencySelect.tsx",
           "line": 16,
           "column": 74
-        }
-      ]
-    },
-    "f60c060504a4a648": {
-      "source": "年度活动日历（近 365 天，按当前供应商筛选）",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/charts/ContributionCalendarChart.tsx",
-          "line": 420,
-          "column": 9
         }
       ]
     },
@@ -12957,7 +12749,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 938,
+          "line": 929,
           "column": 69
         }
       ]
@@ -13024,7 +12816,7 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 958,
+          "line": 949,
           "column": 25
         }
       ]

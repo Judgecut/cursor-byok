@@ -87,3 +87,11 @@ test("presetRange anchors week to Monday 00:00 and month to the 1st 00:00 of the
     },
   );
 });
+
+test("the twelve-hour preset rolls across midnight and ends at query time", () => {
+  const now = new Date("2026-11-17T08:15:00+08:00");
+  assert.deepEqual(
+    { ...resolveTimeRange("twelve-hours", null, null, now) },
+    { startMs: Date.parse("2026-11-16T20:15:00+08:00"), endMs: now.getTime() },
+  );
+});

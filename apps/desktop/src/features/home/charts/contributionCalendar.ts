@@ -13,7 +13,7 @@ export type ContributionWindow = "year" | "month" | "week";
 
 export type ContributionChartType = "heatmap" | "bar" | "line";
 
-export const CONTRIBUTION_YEAR_DAYS = 365;
+export const CONTRIBUTION_WINDOW_DAYS = { year: 365, month: 30, week: 7 } as const;
 
 export const CONTRIBUTION_LEVEL_COLORS = [
   "rgba(139, 148, 158, 0.20)",
@@ -119,13 +119,8 @@ export function sliceContributionData(
   const sorted = [...data].sort((left, right) =>
     left.date < right.date ? -1 : left.date > right.date ? 1 : 0,
   );
-  if (window === "year") {
-    return sorted.slice(-CONTRIBUTION_YEAR_DAYS);
-  }
-  const latestDate = parseDate(sorted[sorted.length - 1].date);
-  const startMs = window === "month"
-    ? Date.UTC(latestDate.getUTCFullYear(), latestDate.getUTCMonth(), 1)
-    : latestDate.getTime() - mondayIndex(latestDate) * DAY_IN_MS;
+  const latestMs = parseDate(sorted[sorted.length - 1].date).getTime();
+  const startMs = latestMs - (CONTRIBUTION_WINDOW_DAYS[window] - 1) * DAY_IN_MS;
   return sorted.filter((day) => parseDate(day.date).getTime() >= startMs);
 }
 

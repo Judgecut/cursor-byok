@@ -1,5 +1,6 @@
-export type OverviewPreset = "ten-minutes" | "hour" | "today" | "week" | "month";
-export type OverviewRangePreset = OverviewPreset | "custom";
+import type { OverviewRangePresetOption } from "../api";
+
+export type OverviewRangePreset = OverviewRangePresetOption | "custom";
 export type QuickPreset = "four-hours" | "twenty-four-hours";
 export type TimeRange = { startMs: number; endMs: number };
 /** User-chosen range; when `endFollowsNow` is set, `endMs` is replaced by the query time. */
@@ -49,6 +50,6 @@ export function presetRange(preset: Exclude<OverviewRangePreset, "custom">, now 
     start.setHours(0, 0, 0, 0);
     return { startMs: start.getTime(), endMs };
   }
-  const duration = preset === "ten-minutes" ? 10 * 60_000 : 60 * 60_000;
+  const duration = (preset === "twelve-hours" ? 12 : 1) * 60 * 60_000;
   return { startMs: endMs - duration, endMs };
 }

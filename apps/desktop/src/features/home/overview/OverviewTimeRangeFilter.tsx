@@ -41,8 +41,8 @@ export function OverviewTimeRangeFilter({
 }) {
   const presets: Array<{ value: Exclude<OverviewRangePreset, "custom">; label: string }> = [
     { value: "hour", label: t("近1小时") },
+    { value: "twelve-hours", label: t("近12小时") },
     { value: "today", label: t("近1自然日") },
-    { value: "ten-minutes", label: t("近10分钟") },
     { value: "week", label: t("近一周") },
     { value: "month", label: t("近一个月") },
   ];

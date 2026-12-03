@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type CostQuotaPeriod, type CostQuotas, type CostQuotaUsage } from "../../../shared/api";
+import { isWindowForeground } from "../../../shared/native/useWindowForeground";
 import { COST_QUOTA_PERIODS, costQuotaWindows } from "../../../shared/utils/costQuota";
 
 type Starts = Record<CostQuotaPeriod, number>;
@@ -19,7 +20,7 @@ export function useCostQuotaUsage(quotas: CostQuotas, active: boolean, refreshTi
 
   const refresh = useCallback((replace = false) =>
   {
-    if (!enabled || !active) return Promise.resolve();
+    if (!enabled || !active || !isWindowForeground()) return Promise.resolve();
     const now = new Date();
     const { starts } = costQuotaWindows(now);
     const previous = inFlight.current;
@@ -30,12 +31,12 @@ export function useCostQuotaUsage(quotas: CostQuotas, active: boolean, refreshTi
     const controller = new AbortController();
     const promise = api.costQuotaUsage(starts, now.getTime(), controller.signal).then((usage) =>
     {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || !isWindowForeground()) return;
       setSample({ starts, usage });
       setError(false);
     }).catch(() =>
     {
-      if (!controller.signal.aborted) setError(true);
+      if (!controller.signal.aborted && isWindowForeground()) setError(true);
     }).finally(() =>
     {
       if (inFlight.current?.controller === controller) inFlight.current = null;

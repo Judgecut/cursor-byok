@@ -282,7 +282,7 @@ export interface CommitSettingsView extends CommitSettings {
   default_prompt: string;
 }
 
-export type OverviewRangePresetOption = "ten-minutes" | "hour" | "today" | "week" | "month";
+export type OverviewRangePresetOption = "hour" | "twelve-hours" | "today" | "week" | "month";
 export type OverviewChartMode = "tokens" | "cost";
 export type OverviewChartType = "bar" | "line";
 export type OverviewCalendarWindow = "year" | "month" | "week";

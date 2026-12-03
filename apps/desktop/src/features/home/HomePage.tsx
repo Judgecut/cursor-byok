@@ -10,6 +10,7 @@ import {
   type OverviewFilterSupplier,
   type OverviewTrendSeries,
 } from "../../shared/api";
+import { isWindowForeground, useWindowForeground } from "../../shared/native/useWindowForeground";
 import { appStore, useAppStore, useCurrencyDisplay } from "../../shared/store/appStore";
 import { CurrencySelect } from "../../shared/ui/CurrencySelect";
 import controls from "../../shared/ui/Controls.module.scss";
@@ -71,9 +72,7 @@ export function HomePage() {
   const showMessage = useMessage();
   const keepAlive = useKeepAliveContext();
 
-  const [isDocumentVisible, setIsDocumentVisible] = useState(
-    () => typeof document === "undefined" || document.visibilityState === "visible",
-  );
+  const foreground = useWindowForeground();
   const [activeTab, setActiveTab] = useState<OverviewTabId>("models");
   const [trendGroup, setTrendGroup] = useState<"total" | "models" | "suppliers">("total");
   const [quick, setQuick] = useState<QuickPreset | null>(null);
@@ -121,7 +120,7 @@ export function HomePage() {
   } | null>(null);
 
   const isHomeRoute = (keepAlive._cacheKey ? keepAlive.active : true) && location.pathname === "/";
-  const isHomeActive = isHomeRoute && isDocumentVisible;
+  const isHomeActive = isHomeRoute && foreground;
   const { usage: quotaUsage, error: quotaError, refresh: refreshQuotaUsage } = useCostQuotaUsage(costQuotas, isHomeActive, refreshTick);
 
   const filterKey = useMemo(
@@ -210,17 +209,6 @@ export function HomePage() {
     showMessage(t("概览数据刷新失败：{error}", { error: errorMessage }), { duration: 4_000 });
   }, [showMessage]);
 
-  useEffect(() => {
-    const syncVisibility = () => {
-      setIsDocumentVisible(document.visibilityState === "visible");
-    };
-    syncVisibility();
-    document.addEventListener("visibilitychange", syncVisibility);
-    return () => {
-      document.removeEventListener("visibilitychange", syncVisibility);
-    };
-  }, []);
-
   // Preserve full supplier & model lists even if a specific filter yields zero calls.
   useEffect(() => {
     const suppliersCandidate = rangeState?.overview.available_suppliers.length
@@ -257,6 +245,7 @@ export function HomePage() {
   }, []);
 
   const fetchOverview = useCallback((options?: { range?: TimeRange | null; notifyOnRefreshError?: boolean }) => {
+    if (!isWindowForeground()) return Promise.resolve();
     const {
       preset: currentPreset,
       quick: currentQuick,
@@ -308,7 +297,7 @@ export function HomePage() {
       suppliers: currentSuppliers,
       supplierKeys: currentModels,
     }, { signal: controller.signal }).then((next) => {
-      if (seq !== overviewSeq.current || controller.signal.aborted) return;
+      if (seq !== overviewSeq.current || controller.signal.aborted || !isWindowForeground()) return;
       const previous = rangeStateRef.current?.overview;
       next.token_usage_series = keepEqualSeries(previous?.token_usage_series, next.token_usage_series);
       next.activity_series = keepEqualSeries(previous?.activity_series, next.activity_series);
@@ -323,7 +312,7 @@ export function HomePage() {
       setRangeState(nextState);
       setOverviewErrorState((current) => (current?.filterKey === requestFilterKey ? null : current));
     }).catch((cause) => {
-      if (seq !== overviewSeq.current || controller.signal.aborted) return;
+      if (seq !== overviewSeq.current || controller.signal.aborted || !isWindowForeground()) return;
       const errorMsg = cause instanceof Error ? cause.message : String(cause);
       if (hasExistingMatch) {
         if (options?.notifyOnRefreshError) {
@@ -346,6 +335,7 @@ export function HomePage() {
   }, [reportRefreshFailure]);
 
   const fetchCalls = useCallback((options?: { range?: TimeRange | null; notifyOnRefreshError?: boolean }) => {
+    if (!isWindowForeground()) return Promise.resolve();
     const {
       preset: currentPreset,
       quick: currentQuick,
@@ -414,7 +404,7 @@ export function HomePage() {
       limit: requestPageSize,
       offset: (requestPage - 1) * requestPageSize,
     }, { signal: controller.signal }).then((result) => {
-      if (seq !== callsSeq.current || controller.signal.aborted) return;
+      if (seq !== callsSeq.current || controller.signal.aborted || !isWindowForeground()) return;
       const nextState = {
         filterKey: requestFilterKey,
         page: requestPage,
@@ -432,7 +422,7 @@ export function HomePage() {
           : current
       ));
     }).catch((cause) => {
-      if (seq !== callsSeq.current || controller.signal.aborted) return;
+      if (seq !== callsSeq.current || controller.signal.aborted || !isWindowForeground()) return;
       const errorMsg = cause instanceof Error ? cause.message : String(cause);
       if (hasExistingMatch) {
         if (options?.notifyOnRefreshError) {
@@ -460,6 +450,7 @@ export function HomePage() {
   }, [reportRefreshFailure]);
 
   const refreshHomeData = useCallback((options?: { notifyOnRefreshError?: boolean }) => {
+    if (!isWindowForeground()) return Promise.resolve();
     const {
       preset: currentPreset,
       quick: currentQuick,
@@ -571,7 +562,7 @@ export function HomePage() {
     void fetchCalls({ range: paginationRange });
   }, [abortAllQueries, callsPage, callsPageSize, callsQueryKey, fetchCalls, filterKey, homeAutoRefreshEnabled, isHomeActive, refreshHomeData]);
 
-  // Manage a single route- and visibility-aware auto-refresh timer without blur pauses or drift pileups.
+  // Restart the polling interval after the foreground snapshot is requested.
   useEffect(() => {
     if (!isHomeActive || !homeAutoRefreshEnabled) return;
     let disposed = false;
@@ -589,7 +580,7 @@ export function HomePage() {
           scheduleAfter(nextRemaining);
           return;
         }
-        if (document.visibilityState === "visible") {
+        if (isWindowForeground()) {
           void refreshHomeData({ notifyOnRefreshError: true });
           void refreshQuotaUsage();
         }

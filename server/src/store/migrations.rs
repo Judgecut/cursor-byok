@@ -384,6 +384,47 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn migration_0021_moves_saved_ten_minute_preset_to_hour() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let migrations = migrator_with_line_endings(MigrationLineEndings::Lf);
+        let previous = Migrator {
+            migrations: Cow::Owned(
+                migrations
+                    .iter()
+                    .take_while(|migration| migration.version < 21)
+                    .cloned()
+                    .collect(),
+            ),
+            ..Migrator::DEFAULT
+        };
+        previous.run(&pool).await.unwrap();
+        sqlx::query("INSERT INTO service_settings (setting_key, value_json, updated_at_ms) VALUES ('interface_settings', ?, 42)")
+            .bind(r#"{"overview_range_preset":"ten-minutes","calls_refresh_interval_seconds":30}"#)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        migrations.run(&pool).await.unwrap();
+
+        let saved: String = sqlx::query_scalar(
+            "SELECT value_json FROM service_settings WHERE setting_key = 'interface_settings'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let settings: crate::store::InterfaceSettings = serde_json::from_str(&saved).unwrap();
+        assert_eq!(
+            settings.overview_range_preset,
+            crate::store::OverviewRangePreset::Hour
+        );
+        assert_eq!(settings.calls_refresh_interval_seconds, 30);
+    }
+
+    #[tokio::test]
     async fn migration_0020_adds_resume_boundaries_and_preserves_upload_admissions() {
         let pool = SqlitePoolOptions::new()
             .max_connections(1)

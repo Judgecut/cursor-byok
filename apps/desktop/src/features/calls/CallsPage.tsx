@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { isTauri } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useKeepAliveContext } from "keepalive-for-react";
 import { useI18n } from "../../i18n/store";
 import {
@@ -9,6 +7,7 @@ import {
   type OverviewFilterModel,
   type OverviewFilterSupplier,
 } from "../../shared/api";
+import { isWindowForeground, useWindowForeground } from "../../shared/native/useWindowForeground";
 import { appStore, useAppStore } from "../../shared/store/appStore";
 import { SupplierFilter } from "../../shared/ui/SupplierFilter";
 import { buildModelFilterOptions, buildSupplierFilterOptions } from "../../shared/utils/supplierOptions";
@@ -24,6 +23,7 @@ const DEFAULT_CALLS_PAGE_SIZE = 100;
 export function CallsPage() {
   const { overview, plugins, providers, pendingCallsFilter, refreshTick, callsRefreshIntervalSeconds } = useAppStore();
   const { active } = useKeepAliveContext();
+  const foreground = useWindowForeground();
   const { locale } = useI18n();
   const [preset, setPreset] = useState<OverviewRangePreset | "all">("all");
   const [quick, setQuick] = useState<QuickPreset | null>(null);
@@ -104,7 +104,7 @@ export function CallsPage() {
       limit: requestPageSize,
       offset: (requestPage - 1) * requestPageSize,
     }, { signal }).then((result) => {
-      if (signal.aborted)
+      if (signal.aborted || !isWindowForeground())
       {
         return;
       }
@@ -117,13 +117,13 @@ export function CallsPage() {
       });
       setError(null);
     }).catch((cause) => {
-      if (signal.aborted)
+      if (signal.aborted || !isWindowForeground())
       {
         return;
       }
       setError(cause instanceof Error ? cause.message : String(cause));
     }).finally(() => {
-      if (!signal.aborted)
+      if (!signal.aborted && isWindowForeground())
       {
         setLoading(false);
       }
@@ -132,25 +132,13 @@ export function CallsPage() {
 
   useEffect(() =>
   {
-    if (!active)
-    {
-      return;
-    }
+    if (!active || !foreground) return;
     const controller = new AbortController();
-    let disposed = false;
     let pending = false;
-    let intervalId: number | null = null;
-    let windowFocused = typeof document === "undefined" ? true : document.hasFocus();
-    let pageVisible = typeof document === "undefined" ? true : document.visibilityState === "visible";
-    let pollingActive = windowFocused && pageVisible;
-    let unlistenFocus: (() => void | Promise<void>) | null = null;
 
     const refresh = async (showLoading: boolean) =>
     {
-      if (pending || controller.signal.aborted)
-      {
-        return;
-      }
+      if (pending || controller.signal.aborted || !isWindowForeground()) return;
       pending = true;
       try
       {
@@ -161,103 +149,14 @@ export function CallsPage() {
         pending = false;
       }
     };
-    const stopPolling = () =>
-    {
-      if (intervalId !== null)
-      {
-        window.clearInterval(intervalId);
-        intervalId = null;
-      }
-    };
-    const startPolling = () =>
-    {
-      stopPolling();
-      intervalId = window.setInterval(() =>
-      {
-        void refresh(false);
-      }, callsRefreshIntervalSeconds * 1_000);
-    };
-    const syncPolling = (refreshOnResume: boolean) =>
-    {
-      const nextActive = windowFocused && pageVisible;
-      if (nextActive === pollingActive)
-      {
-        return;
-      }
-      pollingActive = nextActive;
-      if (pollingActive)
-      {
-        if (refreshOnResume)
-        {
-          void refresh(false);
-        }
-        startPolling();
-      }
-      else
-      {
-        stopPolling();
-      }
-    };
-    const handleWindowFocus = () =>
-    {
-      windowFocused = true;
-      syncPolling(true);
-    };
-    const handleWindowBlur = () =>
-    {
-      windowFocused = false;
-      syncPolling(false);
-    };
-    const handleVisibilityChange = () =>
-    {
-      pageVisible = document.visibilityState === "visible";
-      syncPolling(pageVisible);
-    };
-
     void refresh(true);
-    if (pollingActive)
-    {
-      startPolling();
-    }
-    window.addEventListener("focus", handleWindowFocus);
-    window.addEventListener("blur", handleWindowBlur);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    if (isTauri())
-    {
-      void getCurrentWindow().onFocusChanged(({ payload }) =>
-      {
-        if (disposed)
-        {
-          return;
-        }
-        windowFocused = payload;
-        syncPolling(payload);
-      }).then((stop) =>
-      {
-        if (disposed)
-        {
-          void stop();
-        }
-        else
-        {
-          unlistenFocus = stop;
-        }
-      }).catch(() => {});
-    }
+    const interval = window.setInterval(() => void refresh(false), callsRefreshIntervalSeconds * 1_000);
     return () =>
     {
-      disposed = true;
       controller.abort();
-      stopPolling();
-      window.removeEventListener("focus", handleWindowFocus);
-      window.removeEventListener("blur", handleWindowBlur);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      if (unlistenFocus)
-      {
-        void unlistenFocus();
-      }
+      window.clearInterval(interval);
     };
-  }, [active, callsRefreshIntervalSeconds, loadCalls, manualRefreshTick, refreshTick]);
+  }, [active, callsRefreshIntervalSeconds, foreground, loadCalls, manualRefreshTick, refreshTick]);
 
   const supplierOptions = useMemo(
     () => buildSupplierFilterOptions(

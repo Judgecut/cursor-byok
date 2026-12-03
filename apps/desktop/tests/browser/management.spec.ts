@@ -473,6 +473,45 @@ test("controls overview polling independently of update animations", async ({ pa
   await expect(delta).toHaveAttribute("data-animate", "true");
 });
 
+test("refreshes the overview call table once on focus and highlights the whole batch", async ({ page, management }) =>
+{
+  management.settings.home_motion_mode = "on";
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1_000));
+  const before = { ...management.call.call, call_id: "before-blur" };
+  let items = [before];
+  let reads = 0;
+  await page.route("**/__byok-api__/api/llm-calls?*", async (route) =>
+  {
+    if (!new URL(route.request().url()).searchParams.has("start_ms")) return route.fallback();
+    reads += 1;
+    await route.fulfill({ json: { items, total: items.length } });
+  });
+  await page.goto("#/");
+  await page.getByRole("tab", { name: /^Calls/ }).click();
+  await expect(page.getByText("before-blur", { exact: true })).toBeVisible();
+  const baseline = reads;
+
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  items = [
+    { ...before, call_id: "while-blurred-2", created_at_ms: before.created_at_ms + 2 },
+    { ...before, call_id: "while-blurred-1", created_at_ms: before.created_at_ms + 1 },
+    before,
+  ];
+  await page.clock.runFor(60_000);
+  expect(reads).toBe(baseline);
+  await expect(page.getByText("while-blurred-1", { exact: true })).toHaveCount(0);
+
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  for (const id of ["while-blurred-1", "while-blurred-2"])
+  {
+    const row = page.getByRole("row").filter({ has: page.getByText(id, { exact: true }) });
+    await expect(row).toBeVisible();
+    expect(await row.evaluate((element) => element.getAnimations().length)).toBe(1);
+  }
+  expect(reads).toBe(baseline + 1);
+});
+
 test("refreshes call history at the saved interval while the page is active", async ({ page, management }) =>
 {
   await page.clock.install();
@@ -562,6 +601,57 @@ test("pauses call history polling when unfocused or hidden, refreshes once on fo
 
   await page.clock.runFor(5_000);
   await expect.poll(() => callsRequests).toBe(6);
+});
+
+test("discards an in-flight call history poll and starts a fresh read on focus", async ({ page, management }) =>
+{
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1_000));
+  const before = { ...management.call.call, call_id: "before-poll" };
+  let reads = 0;
+  let holdNext = false;
+  let held = false;
+  let releasePoll = () => {};
+  const pendingPoll = new Promise<void>((resolve) => { releasePoll = resolve; });
+  let staleSent = false;
+  await page.route("**/__byok-api__/api/llm-calls?*", async (route) =>
+  {
+    if (new URL(route.request().url()).searchParams.get("limit") !== "100") return route.fallback();
+    reads += 1;
+    if (holdNext)
+    {
+      holdNext = false;
+      held = true;
+      await pendingPoll;
+      await route.fulfill({ json: { items: [{ ...before, call_id: "stale-poll" }], total: 1 } }).catch(() => {});
+      staleSent = true;
+      return;
+    }
+    const item = held ? { ...before, call_id: "fresh-on-focus" } : before;
+    await route.fulfill({ json: { items: [item], total: 1 } });
+  });
+  try
+  {
+    await page.goto("#/calls");
+    await expect(page.getByText("before-poll", { exact: true })).toBeVisible();
+    holdNext = true;
+    await page.clock.runFor(5_000);
+    await expect.poll(() => held).toBe(true);
+    const baseline = reads;
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await expect(page.getByText("before-poll", { exact: true })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByText("fresh-on-focus", { exact: true })).toBeVisible();
+    expect(reads).toBe(baseline + 1);
+    releasePoll();
+    await expect.poll(() => staleSent).toBe(true);
+    await expect(page.getByText("fresh-on-focus", { exact: true })).toBeVisible();
+    await expect(page.getByText("stale-poll", { exact: true })).toHaveCount(0);
+  }
+  finally
+  {
+    releasePoll();
+  }
 });
 
 test("highlights only truly new or updated calls and never highlights rows shifted across pages", async ({ page, management }) =>
@@ -1036,13 +1126,33 @@ test("shows up to seven trend groups ranked by the selected metric", async ({ pa
   await expect(page.getByText("Trend provider", { exact: true })).toHaveCount(0);
 });
 
+test("filters the overview by the last twelve hours and remembers the choice", async ({ page, management }) =>
+{
+  await page.goto("#/");
+  const button = page.getByRole("button", { name: "Last 12 hours", exact: true });
+  await expect(button).toBeVisible();
+  await expect(page.getByRole("button", { name: "Last 10 minutes", exact: true })).toHaveCount(0);
+
+  const request = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname.endsWith("/api/overview") && Number(url.searchParams.get("end_ms")) - Number(url.searchParams.get("start_ms")) === 12 * 60 * 60_000;
+  });
+  await button.click();
+  await request;
+  await expect.poll(() => management.settings.overview_range_preset).toBe("twelve-hours");
+  await page.reload();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+});
+
 test("switches overview activity chart between heatmap, bar, and line across week, month, and year", async ({ page, management }) =>
 {
   management.exchangeRateSync.auto_sync_enabled = false;
   management.settings.eur_rate = "0.9";
-  const activitySeries = Array.from({ length: 45 }, (_, index) =>
+  const activitySeries = Array.from({ length: 365 }, (_, offset) =>
   {
+    const index = offset - 320;
     const date = new Date(Date.UTC(2026, 9, 5 + index)).toISOString().slice(0, 10);
+    if (index < 0) return { date, token_usage: 0, total_cost: "0" };
     return {
       date,
       token_usage: index % 4 === 0 ? 0 : (index + 1) * 1000,
@@ -1068,9 +1178,9 @@ test("switches overview activity chart between heatmap, bar, and line across wee
   });
 
   await page.goto("#/");
-  const yearSection = page.getByRole("region", { name: "Token usage over the past year", exact: true });
+  const yearSection = page.getByRole("region", { name: "Token usage over the last 365 days", exact: true });
   await expect(yearSection).toBeVisible();
-  const calendarHeading = page.getByRole("heading", { name: "Annual activity calendar (last 365 days, filtered by selected providers)", level: 2, exact: true });
+  const calendarHeading = page.getByRole("heading", { name: "Activity calendar (last 365 days, filtered by selected providers)", level: 2, exact: true });
   const calendarCard = yearSection.getByRole("article").filter({ has: calendarHeading });
   const activeDaysCard = yearSection.getByRole("article").filter({ has: page.getByRole("heading", { name: "Active days", level: 3, exact: true }) });
   await expect(calendarHeading).toBeVisible();
@@ -1082,9 +1192,10 @@ test("switches overview activity chart between heatmap, bar, and line across wee
     const [chart, metric] = await Promise.all([calendarCard.boundingBox(), activeDaysCard.boundingBox()]);
     return chart && metric ? metric.x - chart.x - chart.width : 0;
   }).toBeGreaterThanOrEqual(12);
-  await expect(yearSection.getByRole("img", { name: "Token usage calendar for the past year", exact: true }).locator("canvas")).toBeVisible();
+  await expect(yearSection.getByRole("img", { name: "Token usage calendar for the last 365 days", exact: true }).locator("canvas")).toBeVisible();
   await expect(yearSection.getByText("Less", { exact: true })).toBeVisible();
   await expect(yearSection.getByText("Active days", { exact: true })).toBeVisible();
+  await expect(yearSection.getByText("2025-11-19 ~ 2026-11-18", { exact: true })).toBeVisible();
   await expect(yearSection.getByText("Total cost", { exact: true })).toBeVisible();
   await expect(yearSection.getByText("Peak day", { exact: true })).toBeVisible();
 
@@ -1093,49 +1204,51 @@ test("switches overview activity chart between heatmap, bar, and line across wee
 
   await chartTypeGroup.getByRole("button", { name: "Bar", exact: true }).click();
   await expect(chartTypeGroup.getByRole("button", { name: "Bar", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(yearSection.getByText("Annual activity bar chart (last 365 days, filtered by selected providers)", { exact: true })).toBeVisible();
-  await expect(yearSection.getByRole("img", { name: "Token usage bar chart for the past year", exact: true }).locator("canvas")).toBeVisible();
+  await expect(yearSection.getByText("Activity bar chart (last 365 days, filtered by selected providers)", { exact: true })).toBeVisible();
+  await expect(yearSection.getByRole("img", { name: "Token usage bar chart for the last 365 days", exact: true }).locator("canvas")).toBeVisible();
   await expect(yearSection.getByText("Less", { exact: true })).toBeHidden();
   await expect(yearSection.getByText("Active days", { exact: true })).toBeVisible();
   await expect.poll(() => management.settings.overview_calendar_chart_type).toBe("bar");
 
   await yearSection.getByRole("group", { name: "Activity chart time range", exact: true }).getByRole("button", { name: "Month", exact: true }).click();
-  const monthSection = page.getByRole("region", { name: "Token usage this month", exact: true });
-  await expect(monthSection.getByText("Monthly activity bar chart (this month, filtered by selected providers)", { exact: true })).toBeVisible();
-  await expect(monthSection.getByRole("img", { name: "Token usage bar chart for this month", exact: true }).locator("canvas")).toBeVisible();
-  await expect(monthSection.getByText("Total this month", { exact: true })).toBeVisible();
+  const monthSection = page.getByRole("region", { name: "Token usage over the last 30 days", exact: true });
+  await expect(monthSection.getByText("Activity bar chart (last 30 days, filtered by selected providers)", { exact: true })).toBeVisible();
+  await expect(monthSection.getByRole("img", { name: "Token usage bar chart for the last 30 days", exact: true }).locator("canvas")).toBeVisible();
+  await expect(monthSection.getByText("Last 30 days total", { exact: true })).toBeVisible();
+  await expect(monthSection.getByText("2026-10-20 ~ 2026-11-18", { exact: true })).toBeVisible();
 
   await monthSection.getByRole("group", { name: "Activity chart type", exact: true }).getByRole("button", { name: "Line", exact: true }).click();
   await monthSection.getByRole("group", { name: "Activity chart time range", exact: true }).getByRole("button", { name: "Week", exact: true }).click();
-  const weekSection = page.getByRole("region", { name: "Token usage this week", exact: true });
-  await expect(weekSection.getByText("Weekly activity line chart (this week, filtered by selected providers)", { exact: true })).toBeVisible();
-  await expect(weekSection.getByRole("img", { name: "Token usage line chart for this week", exact: true }).locator("canvas")).toBeVisible();
-  await expect(weekSection.getByText("Total this week", { exact: true })).toBeVisible();
-  await expect(weekSection.getByText("$30.00", { exact: true })).toBeVisible();
+  const weekSection = page.getByRole("region", { name: "Token usage over the last 7 days", exact: true });
+  await expect(weekSection.getByText("Activity line chart (last 7 days, filtered by selected providers)", { exact: true })).toBeVisible();
+  await expect(weekSection.getByRole("img", { name: "Token usage line chart for the last 7 days", exact: true }).locator("canvas")).toBeVisible();
+  await expect(weekSection.getByText("Last 7 days total", { exact: true })).toBeVisible();
+  await expect(weekSection.getByText("2026-11-12 ~ 2026-11-18", { exact: true })).toBeVisible();
+  await expect(weekSection.getByText("$39.00", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Display currency", exact: true }).click();
   await page.getByRole("option", { name: /^EUR ·/ }).click();
-  await expect(weekSection.getByText("€27.00", { exact: true })).toBeVisible();
+  await expect(weekSection.getByText("€35.10", { exact: true })).toBeVisible();
   await expect.poll(() => management.settings.currency).toBe("EUR");
   await expect.poll(() => management.settings.overview_calendar_chart_type).toBe("line");
   await expect.poll(() => management.settings.overview_calendar_window).toBe("week");
 
   await page.reload();
-  await expect(weekSection.getByText("Weekly activity line chart (this week, filtered by selected providers)", { exact: true })).toBeVisible();
+  await expect(weekSection.getByText("Activity line chart (last 7 days, filtered by selected providers)", { exact: true })).toBeVisible();
   await expect(weekSection.getByRole("group", { name: "Activity chart type", exact: true }).getByRole("button", { name: "Line", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(weekSection.getByRole("group", { name: "Activity chart time range", exact: true }).getByRole("button", { name: "Week", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   await weekSection.getByRole("group", { name: "Activity chart type", exact: true }).getByRole("button", { name: "Heatmap", exact: true }).click();
   await weekSection.getByRole("group", { name: "Activity calendar time range", exact: true }).getByRole("button", { name: "Year", exact: true }).click();
-  await expect(yearSection.getByRole("img", { name: "Token usage calendar for the past year", exact: true }).locator("canvas")).toBeVisible();
+  await expect(yearSection.getByRole("img", { name: "Token usage calendar for the last 365 days", exact: true }).locator("canvas")).toBeVisible();
   await expect(yearSection.getByText("Less", { exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(yearSection.getByText("45d total 759K · 33 active days", { exact: true })).toBeVisible();
+  await expect(yearSection.getByText("365d total 759K · 33 active days", { exact: true })).toBeVisible();
   await yearSection.getByRole("group", { name: "Activity chart type", exact: true }).getByRole("button", { name: "Line", exact: true }).click();
-  await expect(yearSection.getByText("45d total 759K · 33 active days", { exact: true })).toBeVisible();
+  await expect(yearSection.getByText("365d total 759K · 33 active days", { exact: true })).toBeVisible();
 
   await page.setViewportSize({ width: 820, height: 558 });
-  const lineChart = yearSection.getByRole("img", { name: "Token usage line chart for the past year", exact: true }).locator("canvas");
+  const lineChart = yearSection.getByRole("img", { name: "Token usage line chart for the last 365 days", exact: true }).locator("canvas");
   await expect(lineChart).toBeVisible();
   const expandedChartWidth = (await lineChart.boundingBox())!.width;
   await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();

@@ -41,7 +41,7 @@ test("saves independent cost quotas and displays all of them across activity vie
   management.overview.available_suppliers = [{ supplier_id: "quota-provider", provider_id: "quota-provider", source_kind: "builtin", endpoint_key: "https://example.com/v1/chat/completions", label: "Quota provider", provider_type: "openai-chat", plugin_icon: null, active: true, model_count: 1 }];
   const quotas = page.getByRole("group", { name: "Global cost quotas" });
   await page.goto("#/");
-  await expect(page.getByRole("region", { name: "Token usage over the past year" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Token usage over the last 365 days" })).toBeVisible();
   await expect(quotas).toHaveCount(0);
   expect(management.costQuotaQueries).toHaveLength(0);
 

@@ -14,6 +14,7 @@ import {
   buildCalendarLayout,
   buildContributionSeries,
   CONTRIBUTION_LEVEL_COLORS,
+  CONTRIBUTION_WINDOW_DAYS,
   summarizeContribution,
   type CalendarCell,
   type CalendarLayout,
@@ -377,56 +378,29 @@ function buildSeriesChartOption({
 }
 
 function resolveHeaderLabels(chartType: OverviewCalendarChartType, windowMode: ContributionWindow) {
-  const sectionAriaLabel = windowMode === "year"
-    ? t("过去一年的 Token 用量")
-    : windowMode === "month"
-      ? t("本月的 Token 用量")
-      : t("本周的 Token 用量");
+  const days = CONTRIBUTION_WINDOW_DAYS[windowMode];
+  const sectionAriaLabel = t("近 {days} 天的 Token 用量", { days });
 
   if (chartType === "bar") {
     return {
-      title: windowMode === "year"
-        ? t("年度活动柱状图（近 365 天，按当前供应商筛选）")
-        : windowMode === "month"
-          ? t("月度活动柱状图（本月，按当前供应商筛选）")
-          : t("周度活动柱状图（本周，按当前供应商筛选）"),
+      title: t("活动柱状图（近 {days} 天，按当前供应商筛选）", { days }),
       sectionAriaLabel,
-      chartAriaLabel: windowMode === "year"
-        ? t("过去一年的 Token 用量柱状图")
-        : windowMode === "month"
-          ? t("本月的 Token 用量柱状图")
-          : t("本周的 Token 用量柱状图"),
+      chartAriaLabel: t("近 {days} 天的 Token 用量柱状图", { days }),
     };
   }
 
   if (chartType === "line") {
     return {
-      title: windowMode === "year"
-        ? t("年度活动曲线图（近 365 天，按当前供应商筛选）")
-        : windowMode === "month"
-          ? t("月度活动曲线图（本月，按当前供应商筛选）")
-          : t("周度活动曲线图（本周，按当前供应商筛选）"),
+      title: t("活动曲线图（近 {days} 天，按当前供应商筛选）", { days }),
       sectionAriaLabel,
-      chartAriaLabel: windowMode === "year"
-        ? t("过去一年的 Token 用量曲线图")
-        : windowMode === "month"
-          ? t("本月的 Token 用量曲线图")
-          : t("本周的 Token 用量曲线图"),
+      chartAriaLabel: t("近 {days} 天的 Token 用量曲线图", { days }),
     };
   }
 
   return {
-    title: windowMode === "year"
-      ? t("年度活动日历（近 365 天，按当前供应商筛选）")
-      : windowMode === "month"
-        ? t("月度活动日历（本月，按当前供应商筛选）")
-        : t("周度活动日历（本周，按当前供应商筛选）"),
+    title: t("活动日历（近 {days} 天，按当前供应商筛选）", { days }),
     sectionAriaLabel,
-    chartAriaLabel: windowMode === "year"
-      ? t("过去一年的 Token 用量日历")
-      : windowMode === "month"
-        ? t("本月的 Token 用量日历")
-        : t("本周的 Token 用量日历"),
+    chartAriaLabel: t("近 {days} 天的 Token 用量日历", { days }),
   };
 }
 
@@ -921,26 +895,13 @@ export function ContributionCalendarChart({
       : null;
   const bodyStyle = gridTemplateColumns ? { gridTemplateColumns } : undefined;
 
-  const summaryTotalLabel = windowMode === "year"
-    ? t("近 {days} 天累计", { days: summary.windowDays })
-    : windowMode === "month"
-      ? t("本月累计")
-      : t("本周累计");
-  const inlineStatsLabel = windowMode === "year"
-    ? t("近 {days} 天累计 {total} · 活跃 {active} 天", {
-        days: summary.windowDays,
-        total: formatCompactInteger(summary.totalTokens),
-        active: formatInteger(summary.activeDays),
-      })
-    : windowMode === "month"
-      ? t("本月累计 {total} · 活跃 {active} 天", {
-          total: formatCompactInteger(summary.totalTokens),
-          active: formatInteger(summary.activeDays),
-        })
-      : t("本周累计 {total} · 活跃 {active} 天", {
-          total: formatCompactInteger(summary.totalTokens),
-          active: formatInteger(summary.activeDays),
-        });
+  const days = CONTRIBUTION_WINDOW_DAYS[windowMode];
+  const summaryTotalLabel = t("近 {days} 天累计", { days });
+  const inlineStatsLabel = t("近 {days} 天累计 {total} · 活跃 {active} 天", {
+    days,
+    total: formatCompactInteger(summary.totalTokens),
+    active: formatInteger(summary.activeDays),
+  });
 
   return (
     <section ref={bodyRef} className={styles.root} aria-label={sectionAriaLabel} style={bodyStyle}>

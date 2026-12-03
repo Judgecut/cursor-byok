@@ -1350,7 +1350,7 @@ function applyDemoInterfacePatch(
     next.theme = patch.theme;
   }
   if (patch.overview_range_preset !== undefined) {
-    if (!["ten-minutes", "hour", "today", "week", "month"].includes(patch.overview_range_preset)) {
+    if (!["hour", "twelve-hours", "today", "week", "month"].includes(patch.overview_range_preset)) {
       return { error: "invalid overview range preset" };
     }
     next.overview_range_preset = patch.overview_range_preset;
