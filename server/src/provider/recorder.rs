@@ -749,11 +749,13 @@ mod tests {
 
         tokio::time::sleep(Duration::from_millis(15)).await;
         recorder.response_headers(200).await.unwrap();
+        let post_headers_ms = post_send_start.elapsed().as_millis() as i64;
         tokio::time::sleep(Duration::from_millis(15)).await;
         recorder
             .event(&ModelEvent::TextDelta("hello".into()))
             .await
             .unwrap();
+        let post_first_event_ms = post_send_start.elapsed().as_millis() as i64;
         tokio::time::sleep(Duration::from_millis(15)).await;
         recorder
             .event(&ModelEvent::Done(FinishReason::Stop))
@@ -771,20 +773,20 @@ mod tests {
         let generation = call.generation_ms.unwrap();
 
         assert!(
-            ttfb <= post_send_ms && ttfb < pre_send_ms,
-            "ttfb_ms={ttfb} exceeded post_send_ms={post_send_ms} (pre_send_ms={pre_send_ms})"
+            ttfb <= post_headers_ms,
+            "ttfb_ms={ttfb} exceeded post_headers_ms={post_headers_ms} (pre_send_ms={pre_send_ms})"
         );
         assert!(
-            ttfr <= post_send_ms && ttfr < pre_send_ms,
-            "ttfr_ms={ttfr} exceeded post_send_ms={post_send_ms}"
+            ttfr <= post_first_event_ms,
+            "ttfr_ms={ttfr} exceeded post_first_event_ms={post_first_event_ms} (pre_send_ms={pre_send_ms})"
         );
         assert!(
-            ttfo <= post_send_ms && ttfo < pre_send_ms,
-            "ttfo_ms={ttfo} exceeded post_send_ms={post_send_ms}"
+            ttfo <= post_first_event_ms,
+            "ttfo_ms={ttfo} exceeded post_first_event_ms={post_first_event_ms} (pre_send_ms={pre_send_ms})"
         );
         assert!(
-            ttft <= post_send_ms && ttft < pre_send_ms,
-            "ttft_ms={ttft} exceeded post_send_ms={post_send_ms}"
+            ttft <= post_first_event_ms,
+            "ttft_ms={ttft} exceeded post_first_event_ms={post_first_event_ms} (pre_send_ms={pre_send_ms})"
         );
         assert!(
             duration <= post_send_ms && total_ms - duration >= pre_send_ms - 5,
