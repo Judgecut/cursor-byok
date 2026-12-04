@@ -107,7 +107,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 57,
+          "line": 58,
           "column": 48
         }
       ]
@@ -172,7 +172,7 @@
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 86,
+          "line": 85,
           "column": 48
         },
         {
@@ -189,7 +189,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 395,
+          "line": 398,
           "column": 26
         },
         {
@@ -206,12 +206,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 404,
+          "line": 412,
           "column": 8
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 484,
+          "line": 494,
           "column": 64
         },
         {
@@ -258,7 +258,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 187,
+          "line": 198,
           "column": 27
         }
       ]
@@ -312,7 +312,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 344,
+          "line": 315,
           "column": 16
         }
       ]
@@ -326,7 +326,7 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 69,
+          "line": 68,
           "column": 38
         }
       ]
@@ -350,7 +350,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 204,
+          "line": 207,
           "column": 15
         },
         {
@@ -365,12 +365,12 @@
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 106,
+          "line": 108,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 116,
+          "line": 115,
           "column": 18
         }
       ]
@@ -384,7 +384,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 354,
+          "line": 355,
           "column": 12
         }
       ]
@@ -412,17 +412,17 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 177,
+          "line": 148,
           "column": 5
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 198,
+          "line": 169,
           "column": 5
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 233,
+          "line": 204,
           "column": 5
         },
         {
@@ -455,7 +455,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 350,
+          "line": 321,
           "column": 16
         }
       ]
@@ -486,7 +486,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 234,
+          "line": 205,
           "column": 5
         },
         {
@@ -559,18 +559,6 @@
         }
       ]
     },
-    "09b94ef7bb4ad26f": {
-      "source": "混合来源",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 72,
-          "column": 8
-        }
-      ]
-    },
     "09f944320ec2f872": {
       "source": "土耳其里拉",
       "kind": "text",
@@ -629,12 +617,12 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 241,
+          "line": 244,
           "column": 72
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 274,
+          "line": 277,
           "column": 51
         }
       ]
@@ -721,7 +709,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 263,
+          "line": 266,
           "column": 15
         }
       ]
@@ -844,7 +832,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 454,
+          "line": 457,
           "column": 39
         }
       ]
@@ -868,7 +856,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 428,
+          "line": 431,
           "column": 24
         }
       ]
@@ -995,7 +983,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 306,
+          "line": 307,
           "column": 57
         }
       ]
@@ -1007,7 +995,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 341,
+          "line": 353,
           "column": 240
         }
       ]
@@ -1058,12 +1046,12 @@
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 133,
+          "line": 135,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 143,
+          "line": 142,
           "column": 18
         }
       ]
@@ -1101,7 +1089,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 406,
+          "line": 409,
           "column": 68
         }
       ]
@@ -1153,22 +1141,22 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 400,
+          "line": 408,
           "column": 8
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 351,
+          "line": 363,
           "column": 82
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 353,
+          "line": 365,
           "column": 12
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 383,
+          "line": 395,
           "column": 74
         }
       ]
@@ -1401,7 +1389,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 399,
+          "line": 411,
           "column": 52
         }
       ]
@@ -1432,7 +1420,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 113,
+          "line": 114,
           "column": 16
         }
       ]
@@ -1492,12 +1480,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 93,
+          "line": 95,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 103,
+          "line": 102,
           "column": 24
         }
       ]
@@ -1605,7 +1593,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 326,
+          "line": 297,
           "column": 11
         }
       ]
@@ -1661,17 +1649,17 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 132,
+          "line": 134,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 142,
+          "line": 141,
           "column": 18
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 392,
+          "line": 395,
           "column": 26
         },
         {
@@ -1765,7 +1753,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 338,
+          "line": 350,
           "column": 124
         }
       ]
@@ -1841,22 +1829,22 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 457,
+          "line": 460,
           "column": 79
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 465,
+          "line": 468,
           "column": 80
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 473,
+          "line": 476,
           "column": 84
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 481,
+          "line": 484,
           "column": 85
         }
       ]
@@ -1987,20 +1975,6 @@
         }
       ]
     },
-    "29104ce1018f2418": {
-      "source": "当前汇总包含多种定价来源：{sources}",
-      "kind": "template",
-      "placeholders": [
-        "sources"
-      ],
-      "refs": [
-        {
-          "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 70,
-          "column": 14
-        }
-      ]
-    },
     "29585d7193539200": {
       "source": "当前版本 {version}",
       "kind": "template",
@@ -2022,7 +1996,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 50,
+          "line": 52,
           "column": 43
         }
       ]
@@ -2034,7 +2008,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 242,
+          "line": 213,
           "column": 16
         }
       ]
@@ -2156,17 +2130,17 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 361,
+          "line": 373,
           "column": 20
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 392,
+          "line": 404,
           "column": 20
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 399,
+          "line": 411,
           "column": 76
         },
         {
@@ -2191,7 +2165,7 @@
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 495,
+          "line": 498,
           "column": 24
         },
         {
@@ -2243,7 +2217,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 360,
+          "line": 372,
           "column": 14
         }
       ]
@@ -2310,7 +2284,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 273,
+          "line": 276,
           "column": 15
         }
       ]
@@ -2324,7 +2298,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 178,
+          "line": 149,
           "column": 5
         }
       ]
@@ -2410,22 +2384,22 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 408,
+          "line": 416,
           "column": 8
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 486,
+          "line": 496,
           "column": 96
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 393,
+          "line": 405,
           "column": 21
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 399,
+          "line": 411,
           "column": 99
         },
         {
@@ -2536,7 +2510,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 488,
+          "line": 491,
           "column": 22
         }
       ]
@@ -2614,17 +2588,17 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 33,
+          "line": 34,
           "column": 66
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 82,
+          "line": 83,
           "column": 9
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 85,
+          "line": 86,
           "column": 7
         },
         {
@@ -2655,7 +2629,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 321,
+          "line": 322,
           "column": 76
         }
       ]
@@ -2738,7 +2712,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 437,
+          "line": 440,
           "column": 24
         }
       ]
@@ -2781,7 +2755,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 374,
+          "line": 386,
           "column": 32
         }
       ]
@@ -2824,7 +2798,7 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 59,
+          "line": 61,
           "column": 38
         }
       ]
@@ -2844,22 +2818,22 @@
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 200,
+          "line": 203,
           "column": 24
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 212,
+          "line": 215,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 217,
+          "line": 215,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 229,
+          "line": 227,
           "column": 24
         }
       ]
@@ -3018,7 +2992,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 478,
+          "line": 481,
           "column": 39
         }
       ]
@@ -3042,7 +3016,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 492,
+          "line": 495,
           "column": 24
         }
       ]
@@ -3162,7 +3136,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 341,
+          "line": 353,
           "column": 226
         }
       ]
@@ -3174,7 +3148,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 386,
+          "line": 398,
           "column": 80
         },
         {
@@ -3319,7 +3293,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 391,
+          "line": 403,
           "column": 14
         }
       ]
@@ -3411,7 +3385,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 313,
+          "line": 314,
           "column": 7
         }
       ]
@@ -3518,7 +3492,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 196,
+          "line": 207,
           "column": 27
         }
       ]
@@ -3532,7 +3506,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 368,
+          "line": 369,
           "column": 38
         }
       ]
@@ -3582,12 +3556,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 128,
+          "line": 130,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 138,
+          "line": 137,
           "column": 18
         }
       ]
@@ -3599,7 +3573,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 348,
+          "line": 349,
           "column": 20
         }
       ]
@@ -3828,17 +3802,17 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 483,
+          "line": 493,
           "column": 86
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 506,
+          "line": 516,
           "column": 86
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 383,
+          "line": 395,
           "column": 739
         }
       ]
@@ -4001,7 +3975,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 54,
+          "line": 55,
           "column": 48
         },
         {
@@ -4081,7 +4055,7 @@
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 447,
+          "line": 450,
           "column": 75
         },
         {
@@ -4177,7 +4151,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 241,
+          "line": 252,
           "column": 13
         }
       ]
@@ -4194,7 +4168,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 46,
+          "line": 47,
           "column": 49
         }
       ]
@@ -4220,7 +4194,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 324,
+          "line": 336,
           "column": 68
         },
         {
@@ -4312,7 +4286,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 462,
+          "line": 465,
           "column": 39
         }
       ]
@@ -4324,7 +4298,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 275,
+          "line": 286,
           "column": 47
         }
       ]
@@ -4362,7 +4336,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 167,
+          "line": 138,
           "column": 5
         }
       ]
@@ -4393,12 +4367,12 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 347,
+          "line": 359,
           "column": 95
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 351,
+          "line": 363,
           "column": 94
         }
       ]
@@ -4426,18 +4400,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 59,
-          "column": 35
-        },
-        {
           "file": "features/settings/ModelPricingCard.tsx",
           "line": 77,
           "column": 50
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 370,
+          "line": 371,
           "column": 41
         }
       ]
@@ -4481,12 +4450,12 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 224,
+          "line": 195,
           "column": 18
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 250,
+          "line": 221,
           "column": 16
         }
       ]
@@ -4510,7 +4479,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 320,
+          "line": 321,
           "column": 56
         }
       ]
@@ -4536,7 +4505,7 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 159,
+          "line": 163,
           "column": 24
         }
       ]
@@ -4594,7 +4563,7 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 83,
+          "line": 82,
           "column": 51
         }
       ]
@@ -4675,12 +4644,12 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 116,
+          "line": 117,
           "column": 16
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 118,
+          "line": 119,
           "column": 16
         },
         {
@@ -4781,7 +4750,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 206,
+          "line": 207,
           "column": 15
         }
       ]
@@ -4807,7 +4776,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 252,
+          "line": 253,
           "column": 13
         }
       ]
@@ -4881,7 +4850,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 337,
+          "line": 308,
           "column": 5
         },
         {
@@ -5013,12 +4982,12 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 176,
+          "line": 147,
           "column": 5
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 232,
+          "line": 203,
           "column": 5
         },
         {
@@ -5049,7 +5018,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 220,
+          "line": 191,
           "column": 16
         }
       ]
@@ -5102,7 +5071,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 148,
+          "line": 150,
           "column": 15
         },
         {
@@ -5160,7 +5129,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 485,
+          "line": 495,
           "column": 64
         },
         {
@@ -5236,7 +5205,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 987,
+          "line": 989,
           "column": 43
         }
       ]
@@ -5295,12 +5264,12 @@
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 117,
+          "line": 119,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 127,
+          "line": 126,
           "column": 18
         }
       ]
@@ -5329,7 +5298,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 268,
+          "line": 271,
           "column": 15
         }
       ]
@@ -5367,7 +5336,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 360,
+          "line": 361,
           "column": 26
         }
       ]
@@ -5509,12 +5478,12 @@
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 95,
+          "line": 97,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 105,
+          "line": 104,
           "column": 18
         }
       ]
@@ -5540,7 +5509,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 422,
+          "line": 425,
           "column": 29
         }
       ]
@@ -5564,7 +5533,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 76,
+          "line": 77,
           "column": 52
         }
       ]
@@ -5590,7 +5559,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 168,
+          "line": 169,
           "column": 15
         }
       ]
@@ -5626,12 +5595,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 483,
+          "line": 493,
           "column": 98
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 506,
+          "line": 516,
           "column": 98
         }
       ]
@@ -5674,12 +5643,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 228,
+          "line": 230,
           "column": 50
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 322,
+          "line": 326,
           "column": 52
         }
       ]
@@ -5693,7 +5662,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 338,
+          "line": 339,
           "column": 22
         }
       ]
@@ -5789,7 +5758,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 217,
+          "line": 188,
           "column": 5
         }
       ]
@@ -5839,7 +5808,7 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 66,
+          "line": 68,
           "column": 37
         }
       ]
@@ -5892,7 +5861,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 325,
+          "line": 296,
           "column": 11
         }
       ]
@@ -5947,7 +5916,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 96,
+          "line": 97,
           "column": 16
         }
       ]
@@ -5959,7 +5928,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 385,
+          "line": 386,
           "column": 51
         }
       ]
@@ -6021,7 +5990,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 982,
+          "line": 984,
           "column": 43
         }
       ]
@@ -6053,7 +6022,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 111,
+          "line": 112,
           "column": 18
         }
       ]
@@ -6065,7 +6034,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 291,
+          "line": 292,
           "column": 17
         }
       ]
@@ -6094,12 +6063,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 82,
+          "line": 84,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 92,
+          "line": 91,
           "column": 24
         }
       ]
@@ -6176,7 +6145,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 48,
+          "line": 49,
           "column": 28
         }
       ]
@@ -6291,7 +6260,7 @@
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 306,
+          "line": 307,
           "column": 45
         }
       ]
@@ -6392,7 +6361,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 896,
+          "line": 898,
           "column": 21
         }
       ]
@@ -6499,12 +6468,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 115,
+          "line": 117,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 125,
+          "line": 124,
           "column": 24
         }
       ]
@@ -6556,7 +6525,7 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 76,
+          "line": 75,
           "column": 38
         }
       ]
@@ -6571,7 +6540,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 239,
+          "line": 250,
           "column": 11
         }
       ]
@@ -6583,7 +6552,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 316,
+          "line": 317,
           "column": 24
         }
       ]
@@ -6730,12 +6699,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 207,
+          "line": 210,
           "column": 20
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 224,
+          "line": 222,
           "column": 20
         }
       ]
@@ -6769,12 +6738,12 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 247,
+          "line": 250,
           "column": 48
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 253,
+          "line": 256,
           "column": 44
         }
       ]
@@ -6786,7 +6755,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 232,
+          "line": 233,
           "column": 13
         }
       ]
@@ -6899,7 +6868,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 46,
+          "line": 47,
           "column": 30
         }
       ]
@@ -6938,7 +6907,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 162,
+          "line": 164,
           "column": 15
         },
         {
@@ -7067,7 +7036,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 245,
+          "line": 248,
           "column": 15
         }
       ]
@@ -7093,7 +7062,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 245,
+          "line": 216,
           "column": 16
         }
       ]
@@ -7211,7 +7180,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 275,
+          "line": 276,
           "column": 13
         }
       ]
@@ -7319,7 +7288,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 324,
+          "line": 336,
           "column": 79
         },
         {
@@ -7377,7 +7346,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 399,
+          "line": 411,
           "column": 250
         }
       ]
@@ -7393,18 +7362,13 @@
           "column": 49
         },
         {
-          "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 60,
-          "column": 36
-        },
-        {
           "file": "features/settings/ModelPricingCard.tsx",
           "line": 78,
           "column": 51
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 371,
+          "line": 372,
           "column": 42
         }
       ]
@@ -7444,7 +7408,7 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 66,
+          "line": 68,
           "column": 20
         }
       ]
@@ -7473,12 +7437,12 @@
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 84,
+          "line": 86,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 94,
+          "line": 93,
           "column": 18
         }
       ]
@@ -7512,7 +7476,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 50,
+          "line": 52,
           "column": 61
         }
       ]
@@ -7676,7 +7640,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 336,
+          "line": 337,
           "column": 22
         }
       ]
@@ -7700,7 +7664,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 339,
+          "line": 351,
           "column": 116
         }
       ]
@@ -7753,7 +7717,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 186,
+          "line": 189,
           "column": 15
         },
         {
@@ -7829,7 +7793,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 197,
+          "line": 168,
           "column": 5
         }
       ]
@@ -8062,7 +8026,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 253,
+          "line": 264,
           "column": 22
         }
       ]
@@ -8088,7 +8052,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 340,
+          "line": 311,
           "column": 5
         },
         {
@@ -8146,7 +8110,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 431,
+          "line": 434,
           "column": 36
         }
       ]
@@ -8158,12 +8122,12 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 379,
+          "line": 391,
           "column": 20
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 383,
+          "line": 395,
           "column": 432
         },
         {
@@ -8193,12 +8157,12 @@
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 330,
+          "line": 331,
           "column": 46
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 498,
+          "line": 501,
           "column": 43
         },
         {
@@ -8338,17 +8302,17 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 104,
+          "line": 105,
           "column": 16
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 357,
+          "line": 328,
           "column": 7
         },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 373,
+          "line": 344,
           "column": 20
         },
         {
@@ -8377,7 +8341,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 164,
+          "line": 175,
           "column": 15
         }
       ]
@@ -8391,7 +8355,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 216,
+          "line": 187,
           "column": 5
         }
       ]
@@ -8425,7 +8389,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 270,
+          "line": 281,
           "column": 47
         }
       ]
@@ -8492,7 +8456,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 65,
+          "line": 66,
           "column": 9
         }
       ]
@@ -8518,7 +8482,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 383,
+          "line": 395,
           "column": 751
         }
       ]
@@ -8530,12 +8494,12 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 317,
+          "line": 320,
           "column": 32
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 320,
+          "line": 323,
           "column": 25
         },
         {
@@ -8557,12 +8521,12 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 127,
+          "line": 128,
           "column": 17
         },
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 128,
+          "line": 129,
           "column": 12
         }
       ]
@@ -8600,12 +8564,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 141,
+          "line": 143,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 151,
+          "line": 150,
           "column": 24
         }
       ]
@@ -8645,11 +8609,6 @@
           "column": 6
         },
         {
-          "file": "features/calls/CallTable.tsx",
-          "line": 168,
-          "column": 15
-        },
-        {
           "file": "features/models/CursorModelEditor.tsx",
           "line": 171,
           "column": 25
@@ -8665,7 +8624,7 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 175,
+          "line": 174,
           "column": 24
         }
       ]
@@ -8677,7 +8636,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 366,
+          "line": 367,
           "column": 24
         }
       ]
@@ -8730,7 +8689,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 191,
+          "line": 194,
           "column": 15
         }
       ]
@@ -8792,7 +8751,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 341,
+          "line": 312,
           "column": 5
         },
         {
@@ -8833,7 +8792,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 394,
+          "line": 397,
           "column": 26
         },
         {
@@ -8918,7 +8877,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 77,
+          "line": 78,
           "column": 55
         }
       ]
@@ -8968,12 +8927,12 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 173,
+          "line": 172,
           "column": 74
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 408,
+          "line": 411,
           "column": 72
         },
         {
@@ -9002,7 +8961,7 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 73,
+          "line": 75,
           "column": 51
         }
       ]
@@ -9087,7 +9046,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 174,
+          "line": 145,
           "column": 9
         }
       ]
@@ -9158,7 +9117,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 340,
+          "line": 341,
           "column": 22
         }
       ]
@@ -9244,12 +9203,12 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 241,
+          "line": 244,
           "column": 63
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 274,
+          "line": 277,
           "column": 42
         }
       ]
@@ -9339,7 +9298,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 175,
+          "line": 146,
           "column": 5
         },
         {
@@ -9366,13 +9325,8 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 60,
-          "column": 48
-        },
-        {
-          "file": "features/home/breakdown/breakdownShared.tsx",
           "line": 61,
-          "column": 10
+          "column": 48
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
@@ -9381,7 +9335,7 @@
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 369,
+          "line": 370,
           "column": 43
         }
       ]
@@ -9405,7 +9359,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 386,
+          "line": 398,
           "column": 103
         }
       ]
@@ -9446,7 +9400,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 251,
+          "line": 254,
           "column": 15
         },
         {
@@ -9571,7 +9525,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 196,
+          "line": 167,
           "column": 5
         }
       ]
@@ -9586,7 +9540,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 242,
+          "line": 253,
           "column": 13
         }
       ]
@@ -9685,7 +9639,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 421,
+          "line": 424,
           "column": 29
         }
       ]
@@ -9709,7 +9663,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 78,
+          "line": 79,
           "column": 72
         }
       ]
@@ -9726,7 +9680,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 67,
+          "line": 68,
           "column": 11
         }
       ]
@@ -9848,7 +9802,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 434,
+          "line": 437,
           "column": 24
         }
       ]
@@ -9929,12 +9883,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 126,
+          "line": 128,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 136,
+          "line": 135,
           "column": 24
         }
       ]
@@ -9946,7 +9900,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 342,
+          "line": 343,
           "column": 109
         }
       ]
@@ -10016,12 +9970,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 104,
+          "line": 106,
           "column": 24
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 114,
+          "line": 113,
           "column": 24
         }
       ]
@@ -10051,7 +10005,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 87,
+          "line": 88,
           "column": 16
         }
       ]
@@ -10078,7 +10032,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 80,
+          "line": 81,
           "column": 83
         }
       ]
@@ -10142,7 +10096,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 383,
+          "line": 395,
           "column": 62
         }
       ]
@@ -10154,7 +10108,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 63,
+          "line": 64,
           "column": 7
         }
       ]
@@ -10209,7 +10163,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 397,
+          "line": 409,
           "column": 11
         }
       ]
@@ -10238,7 +10192,7 @@
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 76,
+          "line": 78,
           "column": 48
         },
         {
@@ -10311,7 +10265,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 174,
+          "line": 170,
           "column": 15
         },
         {
@@ -10537,7 +10491,7 @@
       "refs": [
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 76,
+          "line": 75,
           "column": 20
         }
       ]
@@ -10575,7 +10529,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 339,
+          "line": 310,
           "column": 5
         }
       ]
@@ -10688,7 +10642,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 383,
+          "line": 395,
           "column": 711
         },
         {
@@ -10733,7 +10687,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 372,
+          "line": 373,
           "column": 45
         }
       ]
@@ -10815,7 +10769,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 369,
+          "line": 381,
           "column": 11
         }
       ]
@@ -10891,7 +10845,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 361,
+          "line": 362,
           "column": 25
         }
       ]
@@ -10920,7 +10874,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 387,
+          "line": 399,
           "column": 47
         }
       ]
@@ -11038,7 +10992,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 41,
+          "line": 42,
           "column": 14
         }
       ]
@@ -11062,7 +11016,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 180,
+          "line": 183,
           "column": 15
         },
         {
@@ -11077,12 +11031,12 @@
         },
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 143,
+          "line": 145,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 153,
+          "line": 152,
           "column": 18
         }
       ]
@@ -11193,7 +11147,7 @@
       "refs": [
         {
           "file": "features/models/CursorModelCards.tsx",
-          "line": 507,
+          "line": 517,
           "column": 64
         },
         {
@@ -11294,7 +11248,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 166,
+          "line": 167,
           "column": 15
         }
       ]
@@ -11390,7 +11344,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 266,
+          "line": 277,
           "column": 26
         }
       ]
@@ -11668,7 +11622,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 406,
+          "line": 409,
           "column": 58
         }
       ]
@@ -11697,7 +11651,7 @@
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 431,
+          "line": 434,
           "column": 48
         }
       ]
@@ -11805,7 +11759,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 387,
+          "line": 399,
           "column": 77
         }
       ]
@@ -11841,12 +11795,12 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 314,
+          "line": 317,
           "column": 15
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 336,
+          "line": 348,
           "column": 118
         }
       ]
@@ -11882,7 +11836,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 386,
+          "line": 398,
           "column": 53
         }
       ]
@@ -11994,7 +11948,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 470,
+          "line": 473,
           "column": 39
         }
       ]
@@ -12200,12 +12154,12 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 135,
+          "line": 137,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 145,
+          "line": 144,
           "column": 18
         }
       ]
@@ -12354,7 +12308,7 @@
       "refs": [
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 341,
+          "line": 342,
           "column": 105
         }
       ]
@@ -12396,7 +12350,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 169,
+          "line": 140,
           "column": 9
         }
       ]
@@ -12563,17 +12517,17 @@
       "refs": [
         {
           "file": "features/home/models/HomeModelBreakdown.tsx",
-          "line": 134,
+          "line": 136,
           "column": 18
         },
         {
           "file": "features/home/suppliers/HomeSupplierBreakdown.tsx",
-          "line": 144,
+          "line": 143,
           "column": 18
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 393,
+          "line": 396,
           "column": 26
         },
         {
@@ -12636,7 +12590,7 @@
       "refs": [
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 362,
+          "line": 374,
           "column": 21
         }
       ]
@@ -12653,17 +12607,17 @@
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 347,
+          "line": 359,
           "column": 82
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 349,
+          "line": 361,
           "column": 12
         },
         {
           "file": "features/models/CursorSettingsPage.tsx",
-          "line": 374,
+          "line": 386,
           "column": 45
         }
       ]
@@ -12725,7 +12679,7 @@
       "refs": [
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
-          "line": 338,
+          "line": 309,
           "column": 5
         }
       ]
@@ -12884,12 +12838,12 @@
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 330,
+          "line": 331,
           "column": 34
         },
         {
           "file": "features/settings/ModelPricingCard.tsx",
-          "line": 498,
+          "line": 501,
           "column": 31
         },
         {

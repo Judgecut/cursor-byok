@@ -166,12 +166,6 @@ export function CallTable({
       title: (call) => new Date(call.created_at_ms).toLocaleString(),
     },
     {
-      key: "display_name",
-      header: t("显示名称"),
-      render: (call) => call.display_name,
-      title: (call) => call.display_name,
-    },
-    {
       key: "model_id",
       header: t("模型名称"),
       render: (call) =>

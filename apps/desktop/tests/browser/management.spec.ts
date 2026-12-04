@@ -257,6 +257,7 @@ test("shows a recognized deleted provider by its brand name in history and the s
   await expect(row.getByText("火山引擎", { exact: true })).toHaveAttribute("title", endpoint);
   await expect(row.getByText("Historical", { exact: true })).toBeVisible();
   await expect(row.getByText(endpoint, { exact: true })).toHaveCount(0);
+  await expect(row.getByText("Public catalog", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: /^Filter providers:/ }).click();
   await expect(page.getByRole("option", { name: /火山引擎/ })).toBeVisible();
@@ -1031,19 +1032,19 @@ test("shows approximate speed when generation speed is unavailable", async ({ pa
 {
   const base = management.call.call;
   const records = [
-    { ...base, call_id: "generation-speed", display_name: "Generation sample", performance: { ...base.performance, speed_status: "estimated" } },
-    { ...base, call_id: "overall-speed", display_name: "Short tool output", performance: { ...base.performance, tokens_per_second: null, speed_status: "unavailable", reason: "short_generation", overall_tokens_per_second: 35, generation_ms: 4 } },
-    { ...base, call_id: "no-speed", status: "error", display_name: "Failed sample", performance: { ...base.performance, tokens_per_second: null, speed_status: "unavailable", reason: "not_completed", overall_tokens_per_second: null, overall_reason: "not_completed", generation_ms: null } },
+    { ...base, call_id: "generation-speed", model_id: "generation-sample", performance: { ...base.performance, speed_status: "estimated" } },
+    { ...base, call_id: "overall-speed", model_id: "short-tool-output", performance: { ...base.performance, tokens_per_second: null, speed_status: "unavailable", reason: "short_generation", overall_tokens_per_second: 35, generation_ms: 4 } },
+    { ...base, call_id: "no-speed", status: "error", model_id: "failed-sample", performance: { ...base.performance, tokens_per_second: null, speed_status: "unavailable", reason: "not_completed", overall_tokens_per_second: null, overall_reason: "not_completed", generation_ms: null } },
   ];
   await page.route("**/__byok-api__/api/llm-calls?*", (route) => route.fulfill({ json: { items: records, total: records.length } }));
   await page.goto("#/calls");
   const header = page.getByRole("columnheader", { name: "Speed (tok/s)", exact: true });
   const speedIndex = await header.evaluate((cell: HTMLTableCellElement) => cell.cellIndex);
   const speedCell = (name: string) => page.getByRole("row", { name }).getByRole("cell").nth(speedIndex);
-  await expect(speedCell("Generation sample")).toHaveText("≈100");
-  await expect(speedCell("Short tool output")).toHaveText("≈35");
-  await expect(speedCell("Short tool output")).toHaveAttribute("title", /4ms/);
-  await expect(speedCell("Failed sample")).toHaveText("—");
+  await expect(speedCell("generation-sample")).toHaveText("≈100");
+  await expect(speedCell("short-tool-output")).toHaveText("≈35");
+  await expect(speedCell("short-tool-output")).toHaveAttribute("title", /4ms/);
+  await expect(speedCell("failed-sample")).toHaveText("—");
 });
 
 test("keeps the call table compact in call history and overview", async ({ page, management }) =>
@@ -1090,7 +1091,8 @@ test("leads with status, call index and time, and explains status dots in a tool
   const columns = page.getByRole("columnheader");
   await expect(columns.first()).toBeVisible();
   const headers = await columns.allTextContents();
-  expect(headers.slice(0, 4)).toEqual(["Status", "Call Index", "Time", "Display name"]);
+  expect(headers.slice(0, 4)).toEqual(["Status", "Call Index", "Time", "Model name"]);
+  expect(headers).not.toContain("Display name");
 
   const rows = page.locator("tbody tr");
   const timeCell = rows.nth(0).getByRole("cell").nth(2);
@@ -1821,6 +1823,7 @@ test("shows creator icons before model names in call records and overview model 
   await expect(modelTable).toBeVisible();
   const matchedModelRow = modelTable.getByRole("row", { name: /^gemini-4-neon/ });
   await expect(matchedModelRow.getByRole("cell").first().locator("img")).toHaveAttribute("src", /\/gemini-[^/]+\.png$/);
+  await expect(matchedModelRow.getByText("Public catalog", { exact: true })).toHaveCount(0);
   const unmatchedModelRow = modelTable.getByRole("row", { name: /^mystery-model/ });
   await expect(unmatchedModelRow).toBeVisible();
   await expect(unmatchedModelRow.getByRole("cell").first().locator("img")).toHaveCount(0);

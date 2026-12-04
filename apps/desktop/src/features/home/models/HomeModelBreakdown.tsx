@@ -16,7 +16,6 @@ import {
   breakdownInputTitle,
   cacheHitRateText,
   nextBreakdownSort,
-  PricingSourceBadges,
   renderBreakdownCostCell,
   sortBreakdownRows,
   sortIndicator,
@@ -163,7 +162,6 @@ export function HomeModelBreakdown({
                     {model.supplier_count > 1 && <span className={styles.badge}>
                       {t("{count} 供应商", { count: model.supplier_count })}
                     </span>}
-                    <PricingSourceBadges sources={model.pricing_sources} />
                   </div>
                 </div>
               </td>

@@ -194,15 +194,6 @@ thead .stickyTotal {
   font-weight: 400;
 }
 
-.badgeWarn {
-  color: var(--vscode-editorWarning-foreground, #e5c07b);
-  border-color: color-mix(in srgb, var(--vscode-editorWarning-foreground, #e5c07b) 40%, transparent);
-}
-
-.badgeActive {
-  color: var(--vscode-textLink-foreground);
-}
-
 .monoNum {
   font-family: var(--oa-number-font);
 }

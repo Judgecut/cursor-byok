@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { PricingSource, SpeedAggregate } from "../../../shared/api";
+import type { SpeedAggregate } from "../../../shared/api";
 import {
   compareUsdStrings,
   convertUsdToDisplayNumber,
@@ -30,7 +30,6 @@ export type BreakdownSort = {
 };
 
 export type BreakdownRowBase = {
-  pricing_sources: PricingSource[];
   llm_calls: number;
   successful_calls: number;
   failed_calls: number;
@@ -54,34 +53,6 @@ export type BreakdownRowBase = {
   estimated_cache_read_tokens: number;
   speed: SpeedAggregate;
 };
-
-export function sourceBadgeLabel(source: PricingSource): string {
-  if (source === "custom") return t("自定义定价");
-  if (source === "catalog") return t("公开目录");
-  return t("未定价");
-}
-
-export function PricingSourceBadges({ sources }: { sources: PricingSource[] }) {
-  if (sources.length === 0) return null;
-  if (sources.length > 1) {
-    const details = sources.map(sourceBadgeLabel).join("、");
-    return <span
-      className={styles.badge}
-      title={t("当前汇总包含多种定价来源：{sources}", { sources: details })}
-    >
-      {t("混合来源")}
-    </span>;
-  }
-  const source = sources[0];
-  return <span
-    className={[
-      styles.badge,
-      source === "unpriced" ? styles.badgeWarn : styles.badgeActive,
-    ].join(" ")}
-  >
-    {sourceBadgeLabel(source)}
-  </span>;
-}
 
 export function nextBreakdownSort(current: BreakdownSort, key: BreakdownSortKey): BreakdownSort {
   if (current.key !== key) return { key, dir: "desc" };
