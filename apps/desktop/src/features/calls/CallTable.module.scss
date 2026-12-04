@@ -72,6 +72,19 @@
   gap: 6px;
 }
 
+.modelCell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.modelName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .costAmount {
   font-family: var(--oa-number-font);
 }

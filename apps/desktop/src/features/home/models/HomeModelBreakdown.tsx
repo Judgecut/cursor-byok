@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
 import type { OverviewModelSummary } from "../../../shared/api";
 import { Card } from "../../../shared/ui/Card";
+import { Icon } from "../../../shared/ui/Icon";
 import { formatDisplayCost, type DisplayCurrency, type DisplayExchangeRate } from "../../../shared/utils/costFormat";
 import { formatCompactInteger, formatInteger } from "../../../shared/utils/numberFormat";
 import { aggregateTooltip, formatFirstOutput, formatSpeed } from "../../../shared/utils/speedFormat";
+import { useModelIcon } from "../../../shared/utils/useModelIcon";
 import { ScrollableContent } from "../../../shared/virtual/ScrollableContent";
 import { RollingNumber } from "../motion/RollingNumber";
 import {
@@ -48,6 +50,7 @@ export function HomeModelBreakdown({
   error?: string | null;
 }) {
   const [sort, setSort] = useState<BreakdownSort>({ key: "token_usage", dir: "desc" });
+  const modelIcon = useModelIcon();
   const sortedModels = useMemo(() => sortBreakdownRows(models, sort), [models, sort]);
   const getModelId = useCallback((model: OverviewModelSummary) => model.model_id, []);
   const highlightedIds = useBreakdownHighlights(models, getModelId, filterKey, animate);
@@ -150,10 +153,12 @@ export function HomeModelBreakdown({
           {sortedModels.map((model) => {
             const share = tokenShareInfo(model.token_usage, overallTokenUsage);
             const updated = highlightedIds.has(model.model_id);
+            const visual = modelIcon(model.model_id);
             return <tr key={model.model_id} className={updated ? styles.updatedRow : undefined} data-animate={animate}>
               <td className={styles.stickyName}>
                 <div className={styles.entityCell}>
                   <div className={styles.entityMain}>
+                    {visual && <Icon {...visual} />}
                     <span className={styles.entityName} title={model.model_id}>{model.model_id}</span>
                     {model.supplier_count > 1 && <span className={styles.badge}>
                       {t("{count} 供应商", { count: model.supplier_count })}

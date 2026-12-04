@@ -18,7 +18,7 @@ pub use identity::{
     normalize_endpoint_key, source_kind_for, SourceKind, SupplierIdentity,
 };
 pub use matcher::{
-    parse_models_dev_catalog, resolve_supplier_pricing, BindingMode, CatalogMatchKind,
-    CatalogModel, ModelPricingConfig, ResolvedPricing,
+    model_creator_provider_id, parse_models_dev_catalog, resolve_supplier_pricing, BindingMode,
+    CatalogMatchKind, CatalogModel, ModelPricingConfig, ResolvedPricing,
 };
 pub use sync::{PricingService, PricingSyncState, DEFAULT_SYNC_INTERVAL_HOURS};

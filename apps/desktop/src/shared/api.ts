@@ -382,6 +382,8 @@ export interface CatalogSearchResult {
 
 export interface SupplierPricingView {
   supplier_key: string;
+  provider_id: string | null;
+  creator_provider_id: string | null;
   source_kind: SourceKind;
   endpoint_key: string;
   model_id: string;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, configuredPluginModels, type Model, type Provider, type RequestFormat } from "../../shared/api";
 import { CursorCaGate, CursorCaProvider, CursorModelGate, CursorModelProvider } from "./CursorGates";
@@ -21,6 +21,8 @@ import { addIcon } from "../../shared/ui/icons";
 import { useMessage } from "../../shared/ui/message";
 import { PageActions } from "../../shell/PageActions";
 import { appStore, useAppStore } from "../../shared/store/appStore";
+import type { IconVisual } from "../../shared/utils/providerIcons";
+import { useModelIcon } from "../../shared/utils/useModelIcon";
 
 export function CursorSettingsPage() {
   const { providers, models, cursorHarness, cursorBusy, plugins } = useAppStore();
@@ -49,6 +51,15 @@ export function CursorSettingsPage() {
   const cursorTakenOver = cursorHarness?.settings_applied ?? false;
   const takeoverLabel = cursorTakenOver ? t("关闭接管Cursor") : t("开启接管Cursor");
   const pluginModels = configuredPluginModels(plugins);
+  const modelIcon = useModelIcon();
+  const modelIcons = useMemo(() => {
+    const icons = new Map<string, IconVisual>();
+    for (const model of models) {
+      const icon = modelIcon(model.model_id);
+      if (icon) icons.set(model.model_hash, icon);
+    }
+    return icons;
+  }, [modelIcon, models]);
   const testTargets = [
     ...models.map((model) => ({ model_hash: model.model_hash, display_name: model.display_name })),
     ...pluginModels.map((model) => ({ model_hash: model.id, display_name: model.displayName })),
@@ -280,6 +291,7 @@ export function CursorSettingsPage() {
     providers={providers}
     models={models}
     pluginModels={pluginModels}
+    modelIcons={modelIcons}
     grouping={effectiveGrouping}
     disabled={cursorBusy || batchTesting}
     testingModelHashes={testingModelHashes}

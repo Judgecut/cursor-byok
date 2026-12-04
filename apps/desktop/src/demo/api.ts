@@ -626,6 +626,8 @@ function buildSupplierPricingViews(): SupplierPricingView[] {
     const effectiveSource = hasAnyRate(customRates) ? "custom" : hasAnyRate(effectiveRates) ? "catalog" : "unpriced";
     return {
       supplier_key: key,
+      provider_id: model.provider_id,
+      creator_provider_id: null,
       source_kind: "builtin",
       endpoint_key: model.base_url,
       model_id: model.model_id,

@@ -300,11 +300,23 @@ where
 }
 
 fn model_creator_rank(model_id: &str, provider_id: &str) -> usize {
+    model_creators(model_id)
+        .iter()
+        .position(|creator| *creator == provider_id)
+        .unwrap_or(usize::MAX)
+}
+
+/// Catalog provider that created the model family, independent of who resells it.
+pub fn model_creator_provider_id(model_id: &str) -> Option<&'static str> {
+    model_creators(model_id).first().copied()
+}
+
+fn model_creators(model_id: &str) -> &'static [&'static str] {
     let normalized = model_id.to_ascii_lowercase();
     let model = normalized.rsplit('/').next().unwrap_or(&normalized);
     // A provider can also resell another creator's models. Recognize the model family
     // before preferring a first-party provider; a global vendor order cannot do that.
-    let creators: &[&str] = if model.starts_with("gpt-")
+    if model.starts_with("gpt-")
         || model.starts_with("chatgpt-")
         || ["o1", "o3", "o4"]
             .iter()
@@ -345,11 +357,7 @@ fn model_creator_rank(model_id: &str, provider_id: &str) -> usize {
         &["cohere"]
     } else {
         &[]
-    };
-    creators
-        .iter()
-        .position(|creator| *creator == provider_id)
-        .unwrap_or(usize::MAX)
+    }
 }
 
 fn is_subscription_plan_provider(provider_id: &str) -> bool {
@@ -434,6 +442,25 @@ fn normalize_api_url(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_creator_ignores_reseller_prefixes_and_case() {
+        assert_eq!(
+            model_creator_provider_id("claude-opus-5.5"),
+            Some("anthropic")
+        );
+        assert_eq!(
+            model_creator_provider_id("anthropic/Claude-Haiku-5.5"),
+            Some("anthropic")
+        );
+        assert_eq!(
+            model_creator_provider_id("deepseek-v4.1-flash"),
+            Some("deepseek")
+        );
+        assert_eq!(model_creator_provider_id("MiniMax-M4"), Some("minimax"));
+        assert_eq!(model_creator_provider_id("glm-5"), Some("zai"));
+        assert_eq!(model_creator_provider_id("unknown-model"), None);
+    }
     use crate::model::ProviderType;
     use crate::pricing::identity::canonical_supplier_identity;
 

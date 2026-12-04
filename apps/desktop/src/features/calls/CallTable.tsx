@@ -17,6 +17,7 @@ import {
 } from "../../shared/utils/costFormat";
 import { formatCompactInteger, formatInteger } from "../../shared/utils/numberFormat";
 import { formatFirstOutput, formatSpeed, generationSpeedTooltip } from "../../shared/utils/speedFormat";
+import { useModelIcon } from "../../shared/utils/useModelIcon";
 import styles from "./CallTable.module.scss";
 import { useCallHighlights } from "./useCallHighlights";
 
@@ -140,6 +141,7 @@ export function CallTable({
   emptyText?: ReactNode;
 }) {
   const { currency, exchangeRate } = useCurrencyDisplay();
+  const modelIcon = useModelIcon();
   const isFirstPage = (serverPagination?.page ?? 1) === 1;
   const rowRef = useCallHighlights(calls, queryKey, ready, isFirstPage, animate);
   const columns: DataTableColumn<LlmCall>[] = [
@@ -172,7 +174,14 @@ export function CallTable({
     {
       key: "model_id",
       header: t("模型名称"),
-      render: (call) => call.model_id,
+      render: (call) =>
+      {
+        const visual = modelIcon(call.model_id);
+        return <span className={styles.modelCell}>
+          {visual && <Icon {...visual} />}
+          <span className={styles.modelName}>{call.model_id}</span>
+        </span>;
+      },
       title: (call) => call.model_id,
     },
     {

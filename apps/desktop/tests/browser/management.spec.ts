@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import type { OverviewFilterSupplier, OverviewModelSummary } from "../../src/shared/api";
+import type { OverviewFilterSupplier, OverviewModelSummary, SupplierPricingView } from "../../src/shared/api";
 import { test, expect } from "./fixtures";
 
 test("offers the accented Cursor restart action only on the Windows overview", async ({ page }) =>
@@ -375,6 +375,49 @@ test("creates a provider and model through the real forms and reloads them", asy
   await page.reload();
   await expect(page.getByText("Smoke model", { exact: true })).toBeVisible();
   await expect(page.getByText("Smoke provider", { exact: true }).first()).toBeVisible();
+});
+
+for (const { title, icon, matched, expected } of [
+  { title: "shows the configured provider icon in model pricing for a custom endpoint", icon: "gemini", matched: null, expected: /\/gemini-[^/]+\.png$/ },
+  { title: "falls back to the model creator icon in model pricing", icon: null, matched: "google", expected: /\/gemini-[^/]+\.png$/ },
+  { title: "omits the icon in model pricing when none can be resolved", icon: null, matched: null, expected: null },
+])
+test(title, async ({ page, management }) =>
+{
+  management.providers.push({ provider_id: "gateway", sort_order: 0, name: "Gateway", icon, base_url: "https://gateway.example", api_key: "", custom_headers_enabled: false, custom_headers: {}, created_at_ms: 1, updated_at_ms: 1 });
+  const emptyRates = { input_per_million: null, output_per_million: null, cache_read_per_million: null, cache_write_per_million: null };
+  const pricingRow: SupplierPricingView = {
+    supplier_key: "gateway-model", provider_id: "gateway", creator_provider_id: matched, source_kind: "builtin", endpoint_key: "https://gateway.example/v1beta/models", model_id: "gemini-model", display_name: "Gateway model", provider_type: "gemini", plugin_icon: null, active: true, call_count: 0, unpriced_call_count: 0,
+    binding_mode: "auto", catalog_match_kind: "none", matched_provider_id: null, matched_provider_name: null, matched_model_id: null, matched_model_name: null, matched_rates: null, custom_rates: emptyRates, effective_source: "unpriced", effective_rates: emptyRates, updated_at_ms: null,
+  };
+  await page.route("**/__byok-api__/api/pricing/models", (route) => route.fulfill({ json: [pricingRow] }));
+  await page.goto("#/settings");
+  const title = page.getByText("Gateway model", { exact: true }).locator("..");
+  await expect(title).toBeVisible();
+  if (expected === null)
+  {
+    await expect(title.locator("img, svg")).toHaveCount(0);
+    return;
+  }
+  await expect(title.locator("img")).toHaveAttribute("src", expected);
+});
+
+test("shows an icon on each model row from the model creator", async ({ page, management }) =>
+{
+  management.providers.push({ provider_id: "gateway", sort_order: 0, name: "Gateway", icon: null, base_url: "https://gateway.example", api_key: "", custom_headers_enabled: false, custom_headers: {}, created_at_ms: 1, updated_at_ms: 1 });
+  const base = { provider_id: "gateway", provider_name: "Gateway", sort_order: 0, request_format: "openai-chat", base_url: "https://gateway.example", api_key: "", request_url_override: null, custom_headers_enabled: false, custom_headers: {}, extra_params_enabled: false, extra_params: {}, tooltip_data: "", reasoning_effort: null, context_window_tokens: null, max_output_tokens: null, anthropic_thinking_effort: null, thinking_budget_tokens: null, created_at_ms: 1, updated_at_ms: 1 } as const;
+  management.models.push({ ...base, model_hash: "matched", display_name: "Matched model", model_id: "gemini-model" }, { ...base, model_hash: "unmatched", display_name: "Unmatched model", model_id: "mystery-model" });
+  const emptyRates = { input_per_million: null, output_per_million: null, cache_read_per_million: null, cache_write_per_million: null };
+  const pricingRow = (model_id: string, creator_provider_id: string | null): SupplierPricingView => ({
+    supplier_key: model_id, provider_id: "gateway", creator_provider_id, source_kind: "builtin", endpoint_key: "https://gateway.example", model_id, display_name: model_id, provider_type: "openai", plugin_icon: null, active: true, call_count: 0, unpriced_call_count: 0,
+    binding_mode: "auto", catalog_match_kind: "none", matched_provider_id: null, matched_provider_name: null, matched_model_id: null, matched_model_name: null, matched_rates: null, custom_rates: emptyRates, effective_source: "unpriced", effective_rates: emptyRates, updated_at_ms: null,
+  });
+  await page.route("**/__byok-api__/api/pricing/models", (route) => route.fulfill({ json: [pricingRow("gemini-model", "google"), pricingRow("mystery-model", null)] }));
+  await page.goto("#/harness/cursor");
+  const row = (name: string) => page.locator("[data-model-hash]").filter({ hasText: name });
+  await expect(row("Matched model").locator("img")).toHaveAttribute("src", /\/gemini-[^/]+\.png$/);
+  await expect(row("Unmatched model")).toBeVisible();
+  await expect(row("Unmatched model").locator("img")).toHaveCount(0);
 });
 
 test("saves settings, reads them after reload, and applies translated modules", async ({ page, management }) =>
@@ -1712,4 +1755,76 @@ test("preserves overview table scroll position across call pagination, page size
     const positionChange = afterCollapse.position.scrollTop - beforeCollapse.position.scrollTop;
     return afterCollapse.viewportWidth > beforeCollapse.viewportWidth && positionChange >= Math.min(0, heightChange) && positionChange <= Math.max(0, heightChange);
   }).toBe(true);
+});
+
+test("shows creator icons before model names in call records and overview model breakdown", async ({ page, management }) =>
+{
+  const emptyRates = { input_per_million: null, output_per_million: null, cache_read_per_million: null, cache_write_per_million: null };
+  const pricingRow = (model_id: string, creator_provider_id: string | null): SupplierPricingView => ({
+    supplier_key: model_id, provider_id: "gateway", creator_provider_id, source_kind: "builtin", endpoint_key: "https://gateway.example", model_id, display_name: model_id, provider_type: "openai", plugin_icon: null, active: true, call_count: 0, unpriced_call_count: 0,
+    binding_mode: "auto", catalog_match_kind: "none", matched_provider_id: null, matched_provider_name: null, matched_model_id: null, matched_model_name: null, matched_rates: null, custom_rates: emptyRates, effective_source: "unpriced", effective_rates: emptyRates, updated_at_ms: null,
+  });
+  await page.route("**/__byok-api__/api/pricing/models", (route) => route.fulfill({ json: [pricingRow("gemini-4-neon", "google"), pricingRow("mystery-model", null)] }));
+  const calls = [
+    { ...management.call.call, call_id: "matched-call", model_id: "gemini-4-neon", display_name: "Gemini 4 Neon" },
+    { ...management.call.call, call_id: "unmatched-call", model_id: "mystery-model", display_name: "Mystery Model" },
+  ];
+  await page.route("**/__byok-api__/api/llm-calls?*", (route) => route.fulfill({ json: { items: calls, total: calls.length } }));
+
+  const modelSummaryBase: Omit<OverviewModelSummary, "model_id"> = {
+    supplier_count: 1,
+    pricing_sources: ["catalog"],
+    llm_calls: 1,
+    successful_calls: 1,
+    failed_calls: 0,
+    token_usage: 300,
+    prompt_tokens: 200,
+    input_tokens: 200,
+    reported_cache_input_tokens: 200,
+    cache_read_tokens: 0,
+    cache_write_tokens: 0,
+    output_tokens: 100,
+    total_cost: "0",
+    input_cost: "0",
+    output_cost: "0",
+    cache_read_cost: "0",
+    cache_write_cost: "0",
+    average_priced_cost: null,
+    priced_calls: 0,
+    unpriced_calls: 1,
+    incomplete_usage_calls: 0,
+    unreported_cache_calls: 0,
+    assumed_cache_calls: 0,
+    assumed_cache_cost: "0",
+    estimated_cache_read_tokens: 0,
+    speed: { average_tokens_per_second: 100, output_tokens: 100, generation_ms: 1000, samples: 1, first_output_median_ms: 100 },
+  };
+  management.overview.models = [
+    { ...modelSummaryBase, model_id: "gemini-4-neon" },
+    { ...modelSummaryBase, model_id: "mystery-model" },
+  ];
+
+  const assertCallIcons = async () =>
+  {
+    const matchedCell = page.getByRole("cell", { name: "gemini-4-neon", exact: true });
+    await expect(matchedCell.locator("img")).toHaveAttribute("src", /\/gemini-[^/]+\.png$/);
+    const unmatchedCell = page.getByRole("cell", { name: "mystery-model", exact: true });
+    await expect(unmatchedCell).toBeVisible();
+    await expect(unmatchedCell.locator("img")).toHaveCount(0);
+  };
+
+  await page.goto("#/calls");
+  await assertCallIcons();
+
+  await page.goto("#/");
+  const modelTable = page.getByRole("table", { name: "Statistics by model", exact: true });
+  await expect(modelTable).toBeVisible();
+  const matchedModelRow = modelTable.getByRole("row", { name: /^gemini-4-neon/ });
+  await expect(matchedModelRow.getByRole("cell").first().locator("img")).toHaveAttribute("src", /\/gemini-[^/]+\.png$/);
+  const unmatchedModelRow = modelTable.getByRole("row", { name: /^mystery-model/ });
+  await expect(unmatchedModelRow).toBeVisible();
+  await expect(unmatchedModelRow.getByRole("cell").first().locator("img")).toHaveCount(0);
+
+  await page.getByRole("tab", { name: /^Calls/ }).click();
+  await assertCallIcons();
 });

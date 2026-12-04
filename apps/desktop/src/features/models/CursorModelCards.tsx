@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Sortable from "sortablejs";
 import type { Model, PluginModelDescriptor, Provider, RequestFormat } from "../../shared/api";
-import { resolveProviderIcon } from "../../shared/utils/providerIcons";
+import { resolveProviderIcon, type IconVisual } from "../../shared/utils/providerIcons";
 import { Card } from "../../shared/ui/Card";
 import { Icon, type IconProps } from "../../shared/ui/Icon";
 import { addIcon, chevronDownIcon, chevronRightIcon, claudeIcon, dragIcon, editIcon, openAiIcon, trashIcon } from "../../shared/ui/icons";
@@ -16,6 +16,7 @@ type CursorModelCardsProps = {
   providers: Provider[];
   models: Model[];
   pluginModels: PluginModelDescriptor[];
+  modelIcons: ReadonlyMap<string, IconVisual>;
   grouping: CursorModelGrouping;
   disabled: boolean;
   testingModelHashes: Set<string>;
@@ -154,6 +155,7 @@ export function CursorModelCards(props: CursorModelCardsProps) {
           >
             <SortableModelList
               models={group.models}
+              modelIcons={props.modelIcons}
               sortable={false}
               disabled={props.disabled}
               testingModelHashes={props.testingModelHashes}
@@ -228,6 +230,7 @@ function ProviderGroupsList({
         ? <div className={styles.emptyGroupRow}>{t("该供应商下暂无模型，点击「添加模型」即可配置。")}</div>
         : <SortableModelList
           models={group.models}
+          modelIcons={props.modelIcons}
           sortable
           disabled={props.disabled}
           testingModelHashes={props.testingModelHashes}
@@ -261,6 +264,7 @@ function TypeGroupCard({ group, props }: { group: CursorModelGroup; props: Curso
     />}
     {orphanModels.length > 0 && <SortableModelList
       models={orphanModels}
+      modelIcons={props.modelIcons}
       sortable={false}
       disabled={props.disabled}
       testingModelHashes={props.testingModelHashes}
@@ -322,6 +326,7 @@ function TypeProviderSubgroups({
           ? <div className={styles.emptyGroupRow}>{t("该供应商下暂无模型，点击「添加模型」即可配置。")}</div>
           : <SortableModelList
             models={providerModels}
+            modelIcons={props.modelIcons}
             sortable
             disabled={props.disabled}
             testingModelHashes={props.testingModelHashes}
@@ -339,6 +344,7 @@ function TypeProviderSubgroups({
 
 function SortableModelList({
   models,
+  modelIcons,
   sortable,
   disabled,
   testingModelHashes,
@@ -350,6 +356,7 @@ function SortableModelList({
   onReorder,
 }: {
   models: Model[];
+  modelIcons: ReadonlyMap<string, IconVisual>;
   sortable: boolean;
   disabled: boolean;
   testingModelHashes: Set<string>;
@@ -375,6 +382,7 @@ function SortableModelList({
     {models.map((model) => <ModelListRow
       key={model.model_hash}
       model={model}
+      visual={modelIcons.get(model.model_hash)}
       sortable={canSort}
       disabled={disabled}
       testing={testingModelHashes.has(model.model_hash)}
@@ -461,8 +469,9 @@ function CollapsibleGroup({ label, visual, defaultOpen = true, className, provid
   </Card>;
 }
 
-function ModelListRow({ model, sortable, disabled, testing, result, onTest, onEdit, onDuplicate, onDelete }: {
+function ModelListRow({ model, visual, sortable, disabled, testing, result, onTest, onEdit, onDuplicate, onDelete }: {
   model: Model;
+  visual: IconVisual | undefined;
   sortable: boolean;
   disabled: boolean;
   testing: boolean;
@@ -474,6 +483,7 @@ function ModelListRow({ model, sortable, disabled, testing, result, onTest, onEd
 }) {
   return <div className={styles.modelRow} data-model-hash={model.model_hash}>
     {sortable && <SortHandle className={styles.modelSortHandle} disabled={disabled} />}
+    {visual && <Icon {...visual} size="1.1em" />}
     <div className={styles.modelRowName}>
       <span className={styles.modelRowNameText}>{model.display_name}</span>
       <span className={styles.modelRowModelId}>{model.model_id}</span>

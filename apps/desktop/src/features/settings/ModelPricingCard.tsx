@@ -10,7 +10,7 @@ import { Switch } from "../../shared/ui/Switch";
 import { TitledCard } from "../../shared/ui/TitledCard";
 import { useMessage } from "../../shared/ui/message";
 import { formatRatePerMillion, isValidCustomPriceInput } from "../../shared/utils/costFormat";
-import { resolveSupplierIcon } from "../../shared/utils/providerIcons";
+import { findCatalogProviderIcon, findProviderIcon } from "../../shared/utils/providerIcons";
 import { VirtualList } from "../../shared/virtual/VirtualList";
 import { PricingCatalogModal } from "./PricingCatalogModal";
 import styles from "./ModelPricingCard.module.scss";
@@ -100,7 +100,8 @@ function catalogMatchSummary(item: SupplierPricingView) {
 }
 
 export function ModelPricingCard() {
-  const { pricingModels, pricingSettings, pricingSync } = useAppStore();
+  const { providers, pricingModels, pricingSettings, pricingSync } = useAppStore();
+  const providersById = useMemo(() => new Map(providers.map((provider) => [provider.provider_id, provider])), [providers]);
   const { locale } = useI18n();
   const message = useMessage();
   const [query, setQuery] = useState("");
@@ -388,6 +389,8 @@ export function ModelPricingCard() {
               const busy = savingKey === item.supplier_key;
               const isEditing = editingKey === item.supplier_key;
               const hasCustom = hasAnyRate(item.custom_rates);
+              const provider = item.provider_id ? providersById.get(item.provider_id) : undefined;
+              const visual = item.plugin_icon ? { src: item.plugin_icon } : findProviderIcon(provider?.icon ?? null, provider?.base_url ?? item.endpoint_key)?.visual ?? findCatalogProviderIcon(item.creator_provider_id);
               const rates: Array<{ label: string; value: string | null; custom: boolean }> = [
                 { label: t("输入"), value: item.effective_rates.input_per_million, custom: item.custom_rates.input_per_million != null },
                 { label: t("输出"), value: item.effective_rates.output_per_million, custom: item.custom_rates.output_per_million != null },
@@ -399,7 +402,7 @@ export function ModelPricingCard() {
                 <div className={styles.itemTop}>
                   <div className={styles.itemIdentity}>
                     <div className={styles.itemTitle}>
-                      <Icon {...resolveSupplierIcon(item)} />
+                      {visual && <Icon {...visual} />}
                       <strong>{item.display_name}</strong>
                       <code>{item.model_id}</code>
                       <span className={styles.badge}>

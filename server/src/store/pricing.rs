@@ -12,11 +12,11 @@ use crate::{
     model::{CallOrigin, ProviderType, Usage},
     plugin::PluginModelDescriptor,
     pricing::{
-        canonical_supplier_identity, canonicalize_custom_price, parse_models_dev_catalog,
-        resolve_supplier_pricing, BindingMode, CalculatedCost, CatalogMatchKind, CatalogModel,
-        CostBasis, CostStatus, ModelPricingConfig, PricingRates, PricingSnapshot, PricingSource,
-        PricingSyncState, SourceKind, SupplierIdentity, DEFAULT_ASSUMED_CACHE_HIT_RATE_BPS,
-        DEFAULT_SYNC_INTERVAL_HOURS,
+        canonical_supplier_identity, canonicalize_custom_price, model_creator_provider_id,
+        parse_models_dev_catalog, resolve_supplier_pricing, BindingMode, CalculatedCost,
+        CatalogMatchKind, CatalogModel, CostBasis, CostStatus, ModelPricingConfig, PricingRates,
+        PricingSnapshot, PricingSource, PricingSyncState, SourceKind, SupplierIdentity,
+        DEFAULT_ASSUMED_CACHE_HIT_RATE_BPS, DEFAULT_SYNC_INTERVAL_HOURS,
     },
     Error, Result,
 };
@@ -83,6 +83,8 @@ pub struct CatalogSearchResult {
 #[derive(Clone, Debug, Serialize)]
 pub struct SupplierPricingView {
     pub supplier_key: String,
+    pub provider_id: Option<String>,
+    pub creator_provider_id: Option<String>,
     pub source_kind: SourceKind,
     pub endpoint_key: String,
     pub model_id: String,
@@ -720,6 +722,7 @@ impl Store {
 
         struct SupplierEntry {
             identity: SupplierIdentity,
+            provider_id: Option<String>,
             display_name: String,
             provider_type: String,
             plugin_icon: Option<String>,
@@ -744,6 +747,7 @@ impl Store {
             map.entry(identity.supplier_key.clone())
                 .or_insert_with(|| SupplierEntry {
                     identity,
+                    provider_id: Some(model.provider_id),
                     display_name: model.display_name.clone(),
                     provider_type: provider_type.as_str().to_owned(),
                     plugin_icon: None,
@@ -769,6 +773,7 @@ impl Store {
                 })
                 .or_insert_with(|| SupplierEntry {
                     identity,
+                    provider_id: None,
                     display_name: plugin.display_name.clone(),
                     provider_type: ProviderType::Plugin.as_str().to_owned(),
                     plugin_icon: Some(plugin.icon.clone()),
@@ -833,6 +838,7 @@ impl Store {
                         endpoint_key,
                         model_id,
                     },
+                    provider_id: None,
                     display_name: latest_display_name,
                     provider_type: request_type_raw,
                     plugin_icon: None,
@@ -854,6 +860,7 @@ impl Store {
                         endpoint_key: config.endpoint_key.clone(),
                         model_id: config.model_id.clone(),
                     },
+                    provider_id: None,
                     display_name: config.model_id.clone(),
                     provider_type: match config.source_kind {
                         SourceKind::Plugin => ProviderType::Plugin.as_str().to_owned(),
@@ -908,6 +915,9 @@ impl Store {
                 let matched_entry = resolved.catalog_entry.as_ref();
                 SupplierPricingView {
                     supplier_key: entry.identity.supplier_key,
+                    provider_id: entry.provider_id,
+                    creator_provider_id: model_creator_provider_id(&entry.identity.model_id)
+                        .map(str::to_owned),
                     source_kind: entry.identity.source_kind,
                     endpoint_key: entry.identity.endpoint_key,
                     model_id: entry.identity.model_id,
