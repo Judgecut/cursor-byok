@@ -616,10 +616,45 @@ test("refreshes call history at the saved interval while the page is active", as
   await expect(interval).toHaveValue("10");
 });
 
+test("groups the current call history page by model and restores chronological order", async ({ page, management }) =>
+{
+  const base = management.call.call;
+  const calls = [
+    { ...base, call_id: "alpha-newest", model_id: "model-alpha", created_at_ms: base.created_at_ms },
+    { ...base, call_id: "beta-middle", model_id: "model-beta", created_at_ms: base.created_at_ms - 1_000 },
+    { ...base, call_id: "alpha-oldest", model_id: "model-alpha", created_at_ms: base.created_at_ms - 2_000 },
+  ];
+  await page.route("**/__byok-api__/api/llm-calls?*", async (route) =>
+  {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("limit") !== "100") return route.fallback();
+    await route.fulfill({ json: { items: calls, total: calls.length } });
+  });
+
+  await page.goto("#/calls");
+  const grouping = page.getByRole("button", { name: "Group by model", exact: true });
+  const headers = page.locator('th[scope="rowgroup"]');
+  const callIds = page.locator("tbody td").filter({ hasText: /^(alpha-newest|alpha-oldest|beta-middle)$/ });
+  await expect(callIds).toHaveText(["alpha-newest", "beta-middle", "alpha-oldest"]);
+  await expect(grouping).toHaveAttribute("aria-pressed", "false");
+  await expect(headers).toHaveCount(0);
+
+  await grouping.click();
+  await expect(grouping).toHaveAttribute("aria-pressed", "true");
+  await expect(headers).toHaveText(["model-alpha", "model-beta"]);
+  await expect(callIds).toHaveText(["alpha-newest", "alpha-oldest", "beta-middle"]);
+
+  await grouping.click();
+  await expect(headers).toHaveCount(0);
+  await expect(callIds).toHaveText(["alpha-newest", "beta-middle", "alpha-oldest"]);
+});
+
 test("pauses call history polling when unfocused or hidden, refreshes once on focus, and resumes interval while focused", async ({ page }) =>
 {
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 1_000));
+  await page.goto("#/settings");
+  await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
 
   let callsRequests = 0;
   page.on("requestfinished", (request) =>
@@ -631,7 +666,7 @@ test("pauses call history polling when unfocused or hidden, refreshes once on fo
     }
   });
 
-  await page.goto("#/calls");
+  await page.locator('a[href="#/calls"]').click();
   await expect.poll(() => callsRequests).toBe(1);
 
   await page.clock.runFor(5_000);

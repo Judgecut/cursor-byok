@@ -9,6 +9,7 @@ import {
 } from "../../shared/api";
 import { isWindowForeground, useWindowForeground } from "../../shared/native/useWindowForeground";
 import { appStore, useAppStore } from "../../shared/store/appStore";
+import { Button } from "../../shared/ui/Button";
 import { SupplierFilter } from "../../shared/ui/SupplierFilter";
 import { buildModelFilterOptions, buildSupplierFilterOptions } from "../../shared/utils/supplierOptions";
 import { resolveTimeRange, type CustomRange, type OverviewRangePreset, type QuickPreset } from "../../shared/utils/timeRange";
@@ -34,6 +35,7 @@ export function CallsPage() {
   const [appliedModels, setAppliedModels] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_CALLS_PAGE_SIZE);
+  const [groupByModel, setGroupByModel] = useState(false);
   const [callsResult, setCallsResult] = useState<{
     filterKey: string;
     page: number;
@@ -256,6 +258,7 @@ export function CallsPage() {
   const content = <div className={styles.page}>
     <CallTable
       calls={calls}
+      groupByModel={groupByModel}
       queryKey={`${filterKey}|${page}|${pageSize}`}
       ready={hasMatchingCallsPage && !error}
       onDetails={(call) => void appStore.openCallDetails(call.call_id)}
@@ -297,6 +300,9 @@ export function CallsPage() {
         options={supplierOptions}
         onChange={changeSuppliers}
       />
+    </PageActions>
+    <PageActions>
+      <Button size="small" variant={groupByModel ? "primary" : "secondary"} aria-pressed={groupByModel} title={t("按模型分组展示当前页的调用")} onClick={() => setGroupByModel((enabled) => !enabled)}>{t("按模型分组")}</Button>
     </PageActions>
     <PageContent fixed title={t("调用")} sections={[{ key: "calls", estimatedHeight: 720, content }]} />
   </>;

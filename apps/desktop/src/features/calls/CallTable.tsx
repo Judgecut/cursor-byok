@@ -24,6 +24,7 @@ import { useCallHighlights } from "./useCallHighlights";
 const value = (input: string | number | null) => input ?? "-";
 const tokenCount = (input: number | null) => input == null ? "-" : formatCompactInteger(input);
 const tokenTitle = (input: number | null) => input == null ? undefined : formatInteger(input);
+const callModelId = (call: LlmCall) => call.model_id;
 
 function hasReportedUsage(call: LlmCall) {
   return call.call_kind !== "cursor_official" && call.input_tokens != null;
@@ -123,6 +124,7 @@ function statusDotTitle(call: LlmCall): string
 
 export function CallTable({
   calls,
+  groupByModel = false,
   animate,
   queryKey,
   ready,
@@ -132,6 +134,7 @@ export function CallTable({
   emptyText,
 }: {
   calls: LlmCall[];
+  groupByModel?: boolean;
   animate?: boolean;
   queryKey: string;
   ready: boolean;
@@ -144,6 +147,14 @@ export function CallTable({
   const modelIcon = useModelIcon();
   const isFirstPage = (serverPagination?.page ?? 1) === 1;
   const rowRef = useCallHighlights(calls, queryKey, ready, isFirstPage, animate);
+  const renderModel = (modelId: string, label: string = modelId) =>
+  {
+    const visual = modelIcon(modelId);
+    return <span className={styles.modelCell}>
+      {visual && <Icon {...visual} />}
+      <span className={styles.modelName}>{label}</span>
+    </span>;
+  };
   const columns: DataTableColumn<LlmCall>[] = [
     {
       key: "status",
@@ -168,14 +179,7 @@ export function CallTable({
     {
       key: "model_id",
       header: t("模型名称"),
-      render: (call) =>
-      {
-        const visual = modelIcon(call.model_id);
-        return <span className={styles.modelCell}>
-          {visual && <Icon {...visual} />}
-          <span className={styles.modelName}>{call.model_id}</span>
-        </span>;
-      },
+      render: (call) => renderModel(call.model_id),
       title: (call) => call.model_id,
     },
     {
@@ -332,6 +336,7 @@ export function CallTable({
   return <DataTable
     rows={calls}
     columns={columns}
+    grouping={groupByModel ? { key: callModelId, renderLabel: (modelId) => renderModel(modelId, modelId || t("未知模型")) } : undefined}
     rowKey={(call) => call.call_id}
     rowClassName={() => styles.updateRow}
     rowRef={rowRef}

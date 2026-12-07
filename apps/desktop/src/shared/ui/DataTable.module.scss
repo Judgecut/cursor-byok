@@ -91,6 +91,14 @@
   tbody tr:hover td {
     background: var(--vscode-list-hoverBackground);
   }
+
+  .groupHeader
+  {
+    position: static;
+    color: var(--vscode-foreground);
+    background: var(--vscode-editorWidget-background);
+    font-weight: 600;
+  }
 }
 
 .loadingBody {
