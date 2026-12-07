@@ -1,8 +1,8 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { OverviewFilterSupplier, OverviewModelSummary, SupplierPricingView } from "../../src/shared/api";
 import { test, expect } from "./fixtures";
 
-test("offers the accented Cursor restart action only on the Windows overview", async ({ page }) =>
+async function mockWindowsDesktop(page: Page)
 {
   await page.addInitScript(() =>
   {
@@ -25,6 +25,11 @@ test("offers the accented Cursor restart action only on the Windows overview", a
       },
     });
   });
+}
+
+test("offers the accented Cursor restart action only on the Windows overview", async ({ page }) =>
+{
+  await mockWindowsDesktop(page);
   await page.setViewportSize({ width: 820, height: 558 });
   await page.goto("#/");
   const restart = page.getByRole("button", { name: "Restart Cursor", exact: true });
@@ -36,6 +41,22 @@ test("offers the accented Cursor restart action only on the Windows overview", a
   await page.locator('a[href="#/harness/cursor"]').click();
   await expect(page).toHaveURL(/#\/harness\/cursor$/);
   await expect(restart).toHaveCount(0);
+});
+
+test("defaults the Beta UI proxy on and saves both switch positions", async ({ page, management }) =>
+{
+  await mockWindowsDesktop(page);
+  await page.goto("#/settings");
+  const betaProxy = page.getByRole("switch", { name: "Beta UI proxy routing", exact: true });
+  await expect(betaProxy).toHaveAccessibleDescription(/Restart Cursor/);
+  await expect(betaProxy).toHaveAttribute("aria-checked", "true");
+  await betaProxy.click();
+  await expect.poll(() => management.desktopSettings.cursor_beta_proxy_enabled).toBe(false);
+  await page.reload();
+  await expect(betaProxy).toHaveAttribute("aria-checked", "false");
+  await betaProxy.click();
+  await expect.poll(() => management.desktopSettings.cursor_beta_proxy_enabled).toBe(true);
+  await expect(betaProxy).toHaveAttribute("aria-checked", "true");
 });
 
 test("saves upload limits and reads them back after reloading", async ({ page, management }) =>

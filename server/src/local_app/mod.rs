@@ -5,7 +5,7 @@ mod process;
 mod proxy;
 mod settings;
 
-pub use self::process::{restart_cursor, CursorRestartError};
+pub use self::process::CursorRestartError;
 
 use std::{net::SocketAddr, sync::Arc};
 
@@ -128,6 +128,40 @@ impl CursorHarness {
         settings::clear_stale_managed_settings()
     }
 
+    #[cfg(windows)]
+    pub async fn restart_cursor(&self) -> std::result::Result<(), CursorRestartError> {
+        static RESTART: Mutex<()> = Mutex::const_new(());
+        let _restart = RESTART.try_lock().map_err(|_| CursorRestartError::Busy)?;
+        let proxy = self.inner.proxy.lock().await;
+        let enabled = self
+            .inner
+            .store
+            .cursor_takeover_enabled()
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "could not read Cursor takeover setting before restarting");
+                CursorRestartError::Failed
+            })?;
+        let route_beta_ui = enabled
+            && self
+                .inner
+                .store
+                .desktop_settings()
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "could not read Cursor Beta proxy setting before restarting");
+                    CursorRestartError::Failed
+                })?
+                .cursor_beta_proxy_enabled;
+        let proxy_url = if route_beta_ui { proxy.url() } else { None };
+        process::restart_cursor(proxy_url.as_deref()).await
+    }
+
+    #[cfg(not(windows))]
+    pub async fn restart_cursor(&self) -> std::result::Result<(), CursorRestartError> {
+        Err(CursorRestartError::Failed)
+    }
+
     pub async fn status(&self) -> Result<CursorHarnessStatus> {
         let models = self.inner.store.models().await?;
         let configured_models = models.len();
@@ -244,8 +278,9 @@ impl CursorHarness {
     }
 
     pub async fn disable(&self) -> Result<()> {
+        let mut proxy = self.inner.proxy.lock().await;
         settings::clear_proxy_settings()?;
-        self.inner.proxy.lock().await.stop().await;
+        proxy.stop().await;
         Ok(())
     }
 }

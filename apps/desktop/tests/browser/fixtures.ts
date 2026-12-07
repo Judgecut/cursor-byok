@@ -1,10 +1,11 @@
 import { test as base, expect } from "@playwright/test";
-import type { CallDetail, CostQuotaUsage, ExchangeRateSyncState, InterfaceSettings, Model, ModelInput, Overview, PricingSettings, Provider, ProviderInput, UploadLimits } from "../../src/shared/api";
+import type { CallDetail, CostQuotaUsage, DesktopSettings, ExchangeRateSyncState, InterfaceSettings, Model, ModelInput, Overview, PricingSettings, Provider, ProviderInput, UploadLimits } from "../../src/shared/api";
 
 type ManagementState = {
   providers: Provider[];
   models: Model[];
   settings: InterfaceSettings;
+  desktopSettings: DesktopSettings;
   uploadLimits: UploadLimits;
   pricingSettings: PricingSettings;
   exchangeRateSync: ExchangeRateSyncState;
@@ -45,6 +46,7 @@ export const test = base.extend<{ management: ManagementState }>({
       providers: [],
       models: [],
       settings,
+      desktopSettings: { silent_start: false, show_dock_icon: true, cursor_beta_proxy_enabled: true },
       uploadLimits: { enabled: true, threshold_mib: 128 },
       pricingSettings: { assumed_cache_hit_rate_bps: 9_000 },
       exchangeRateSync: { auto_sync_enabled: true, snapshot: null, last_attempted_at_ms: null, last_synced_at_ms: null, last_error: null, syncing: false },
@@ -150,6 +152,11 @@ export const test = base.extend<{ management: ManagementState }>({
       {
         response = { ...body, default_prompt: "Write a commit message." };
       }
+      else if (path === "/settings/desktop" && method === "PUT")
+      {
+        state.desktopSettings = body as DesktopSettings;
+        response = state.desktopSettings;
+      }
       else if (path === "/settings/upload-limits" && method === "PUT")
       {
         state.uploadLimits = body as UploadLimits;
@@ -181,7 +188,7 @@ export const test = base.extend<{ management: ManagementState }>({
           "/settings/proxy": { mode: "default", address: "", auth_enabled: false, username: "", has_password: false },
           "/settings/upload-limits": state.uploadLimits,
           "/settings/tab": { mode: "public", address: "" },
-          "/settings/desktop": { silent_start: false, show_dock_icon: true },
+          "/settings/desktop": state.desktopSettings,
           "/settings/external-api": { enabled: false, api_key: "" },
           "/settings/commit": { model_id: "", prompt: "", prompt_locale: "en-US", default_prompt: "Write a commit message." },
           "/pricing/models": [],

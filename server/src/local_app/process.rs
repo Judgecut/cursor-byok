@@ -26,9 +26,9 @@ pub enum CursorRestartError {
 }
 
 #[cfg(windows)]
-pub async fn restart_cursor() -> std::result::Result<(), CursorRestartError> {
-    static RESTART: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    let _restart = RESTART.try_lock().map_err(|_| CursorRestartError::Busy)?;
+pub(super) async fn restart_cursor(
+    proxy_url: Option<&str>,
+) -> std::result::Result<(), CursorRestartError> {
     let executable = cursor_executable().ok_or(CursorRestartError::NotFound)?;
 
     if windows_cursor_running()
@@ -51,15 +51,20 @@ pub async fn restart_cursor() -> std::result::Result<(), CursorRestartError> {
         .map_err(|_| CursorRestartError::StillRunning)??;
     }
 
-    Command::new(executable)
+    cursor_command(executable, proxy_url)
         .spawn()
         .map_err(|_| CursorRestartError::Failed)?;
     Ok(())
 }
 
-#[cfg(not(windows))]
-pub async fn restart_cursor() -> std::result::Result<(), CursorRestartError> {
-    Err(CursorRestartError::Failed)
+#[cfg(windows)]
+fn cursor_command(executable: std::path::PathBuf, proxy_url: Option<&str>) -> Command {
+    let mut command = Command::new(executable);
+    if let Some(url) = proxy_url {
+        // The Beta Agent Host reads these from its inherited environment at startup.
+        command.env("HTTP_PROXY", url).env("HTTPS_PROXY", url);
+    }
+    command
 }
 
 #[cfg(windows)]
@@ -201,6 +206,19 @@ async fn terminate_platform_cursor() -> Result<()> {
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_launch_sets_proxy_variables_only_when_takeover_has_a_listener() {
+        let proxy_url = "http://127.0.0.1:49152";
+        let managed = cursor_command("Cursor.exe".into(), Some(proxy_url));
+        let standalone = cursor_command("Cursor.exe".into(), None);
+        let managed_environment = managed.as_std().get_envs().collect::<Vec<_>>();
+        let expected = Some(std::ffi::OsStr::new(proxy_url));
+        assert_eq!(managed_environment.len(), 2);
+        assert!(managed_environment.contains(&(std::ffi::OsStr::new("HTTP_PROXY"), expected)));
+        assert!(managed_environment.contains(&(std::ffi::OsStr::new("HTTPS_PROXY"), expected)));
+        assert_eq!(standalone.as_std().get_envs().count(), 0);
+    }
 
     #[test]
     fn finds_cursor_from_its_cli_directory() {

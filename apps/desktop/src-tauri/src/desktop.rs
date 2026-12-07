@@ -23,7 +23,10 @@ use tokio_util::sync::CancellationToken;
 
 #[cfg(dev)]
 use cursor_server::config::ConsoleSource;
-use cursor_server::{App, Config, Result};
+use cursor_server::{
+    local_app::{CursorHarness, CursorRestartError},
+    App, Config, Result,
+};
 
 #[cfg(not(dev))]
 use crate::frontend;
@@ -38,6 +41,7 @@ struct DesktopRuntime {
     server: Mutex<Option<JoinHandle<Result<()>>>>,
     exiting: AtomicBool,
     server_addr: std::net::SocketAddr,
+    cursor_harness: CursorHarness,
     #[cfg(target_os = "macos")]
     show_dock_icon: AtomicBool,
 }
@@ -50,8 +54,10 @@ impl DesktopRuntime {
 }
 
 #[tauri::command]
-async fn restart_cursor() -> std::result::Result<(), cursor_server::local_app::CursorRestartError> {
-    cursor_server::local_app::restart_cursor().await
+async fn restart_cursor(
+    runtime: tauri::State<'_, DesktopRuntime>,
+) -> std::result::Result<(), CursorRestartError> {
+    runtime.cursor_harness.restart_cursor().await
 }
 
 #[tauri::command]
@@ -291,7 +297,8 @@ pub fn run() -> ExitCode {
             let server = server.merge_router(frontend::router(app.handle().clone()));
             let listener = tauri::async_runtime::block_on(server.bind())?;
             let address = listener.local_addr()?;
-            tauri::async_runtime::block_on(server.harness().cleanup_stale_settings())?;
+            let cursor_harness = server.harness();
+            tauri::async_runtime::block_on(cursor_harness.cleanup_stale_settings())?;
             let desktop_settings =
                 tauri::async_runtime::block_on(server.store().desktop_settings())
                     .unwrap_or_default();
@@ -351,6 +358,7 @@ pub fn run() -> ExitCode {
                 server: Mutex::new(Some(task)),
                 exiting: AtomicBool::new(false),
                 server_addr: address,
+                cursor_harness,
                 #[cfg(target_os = "macos")]
                 show_dock_icon: AtomicBool::new(desktop_settings.show_dock_icon),
             });

@@ -6,6 +6,7 @@ import type {
   CatalogProviderOption,
   CatalogSearchResult,
   CursorHarnessStatus,
+  DesktopSettings,
   ExternalApiSettings,
   InterfaceSettings,
   InterfaceSettingsPatch,
@@ -313,6 +314,7 @@ let harnessStatus: CursorHarnessStatus = {
 
 let detailed = true;
 let portSettings = { proxy_port: 0, service_port: 0 };
+let desktopSettings: DesktopSettings = { silent_start: false, show_dock_icon: true, cursor_beta_proxy_enabled: true };
 let externalApiSettings: ExternalApiSettings = { enabled: false, api_key: "" };
 let proxySettings: ProxySettings = {
   mode: "default",
@@ -570,8 +572,8 @@ export function installDemoApi(initialInterface?: Partial<Pick<InterfaceSettings
       interfaceSettings = result.settings;
       return json(interfaceSettings);
     }
-    if (path === "/settings/desktop" && method === "GET") return json({ silent_start: false, show_dock_icon: true });
-    if (path === "/settings/desktop") return json(body);
+    if (path === "/settings/desktop" && method === "PUT") desktopSettings = body as DesktopSettings;
+    if (path === "/settings/desktop") return json(desktopSettings);
     if (path === "/desktop/open-external-url") {
       const target = (body as { url?: string } | null)?.url;
       if (target) {

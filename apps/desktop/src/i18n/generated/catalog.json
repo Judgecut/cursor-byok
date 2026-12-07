@@ -1258,7 +1258,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 158,
+          "line": 198,
           "column": 27
         }
       ]
@@ -1779,7 +1779,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 96,
+          "line": 123,
           "column": 29
         }
       ]
@@ -1984,7 +1984,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 154,
+          "line": 194,
           "column": 13
         }
       ]
@@ -3004,7 +3004,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 85,
+          "line": 93,
           "column": 45
         }
       ]
@@ -3544,7 +3544,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 128,
+          "line": 155,
           "column": 17
         }
       ]
@@ -3673,7 +3673,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 153,
+          "line": 193,
           "column": 13
         }
       ]
@@ -4824,7 +4824,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 59,
+          "line": 67,
           "column": 40
         }
       ]
@@ -5205,7 +5205,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 989,
+          "line": 990,
           "column": 43
         }
       ]
@@ -5247,7 +5247,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 151,
+          "line": 191,
           "column": 18
         }
       ]
@@ -5410,12 +5410,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 139,
+          "line": 166,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 145,
+          "line": 172,
           "column": 16
         }
       ]
@@ -5734,7 +5734,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 96,
+          "line": 123,
           "column": 78
         }
       ]
@@ -5990,7 +5990,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 984,
+          "line": 985,
           "column": 43
         }
       ]
@@ -6272,7 +6272,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 162,
+          "line": 202,
           "column": 37
         }
       ]
@@ -6361,7 +6361,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 898,
+          "line": 899,
           "column": 21
         }
       ]
@@ -6603,12 +6603,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 115,
+          "line": 142,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 121,
+          "line": 148,
           "column": 16
         }
       ]
@@ -6685,7 +6685,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 72,
+          "line": 80,
           "column": 25
         }
       ]
@@ -6897,6 +6897,23 @@
           "file": "shared/ui/Pagination.tsx",
           "line": 26,
           "column": 92
+        }
+      ]
+    },
+    "8b49fc037e149528": {
+      "source": "Beta UI 代理路由",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/AppLifecycleSettingsCard.tsx",
+          "line": 178,
+          "column": 18
+        },
+        {
+          "file": "features/settings/AppLifecycleSettingsCard.tsx",
+          "line": 185,
+          "column": 16
         }
       ]
     },
@@ -7276,7 +7293,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 99,
+          "line": 126,
           "column": 15
         }
       ]
@@ -7693,6 +7710,18 @@
         }
       ]
     },
+    "9bae359c11d37c44": {
+      "source": "默认开启。开启 Cursor 接管后，从 BYOK 重启 Cursor 会将 Beta UI 请求路由到本地代理。切换此设置后，请在 BYOK 主页点击「重启 Cursor」。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/AppLifecycleSettingsCard.tsx",
+          "line": 179,
+          "column": 44
+        }
+      ]
+    },
     "9c3c8c4848930a4e": {
       "source": "用于界面分组、模型徽章以及统计显示。",
       "kind": "text",
@@ -7851,7 +7880,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 72,
+          "line": 80,
           "column": 40
         }
       ]
@@ -8081,7 +8110,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 112,
+          "line": 139,
           "column": 29
         }
       ]
@@ -8093,12 +8122,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 127,
+          "line": 154,
           "column": 18
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 133,
+          "line": 160,
           "column": 16
         }
       ]
@@ -8552,7 +8581,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 108,
+          "line": 135,
           "column": 15
         }
       ]
@@ -8701,7 +8730,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 59,
+          "line": 67,
           "column": 25
         }
       ]
@@ -8725,7 +8754,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 158,
+          "line": 198,
           "column": 39
         }
       ]
@@ -8809,7 +8838,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 140,
+          "line": 167,
           "column": 17
         }
       ]
@@ -9258,7 +9287,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 85,
+          "line": 93,
           "column": 25
         }
       ]
@@ -9744,6 +9773,18 @@
           "file": "shared/utils/speedFormat.ts",
           "line": 67,
           "column": 16
+        }
+      ]
+    },
+    "be835c2627a12e39": {
+      "source": "已保存，下次从 BYOK 重启 Cursor 时生效。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/AppLifecycleSettingsCard.tsx",
+          "line": 108,
+          "column": 15
         }
       ]
     },
@@ -10606,7 +10647,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 116,
+          "line": 143,
           "column": 17
         }
       ]
@@ -12549,7 +12590,7 @@
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 162,
+          "line": 202,
           "column": 25
         }
       ]

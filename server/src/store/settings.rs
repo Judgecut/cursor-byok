@@ -102,6 +102,8 @@ pub struct DesktopSettings {
     pub silent_start: bool,
     #[serde(default = "default_true")]
     pub show_dock_icon: bool,
+    #[serde(default = "default_true")]
+    pub cursor_beta_proxy_enabled: bool,
 }
 
 impl Default for DesktopSettings {
@@ -109,6 +111,7 @@ impl Default for DesktopSettings {
         Self {
             silent_start: false,
             show_dock_icon: true,
+            cursor_beta_proxy_enabled: true,
         }
     }
 }
@@ -1024,13 +1027,42 @@ mod tests {
         InterfaceTheme, OverviewCalendarChartType, OverviewCalendarWindow, OverviewChartMode,
         OverviewChartType, OverviewRangePreset, ProxyMode, ProxySettingsInput, ProxySettingsSecret,
         Store, DEFAULT_COMMIT_PROMPT_EN_US, DEFAULT_COMMIT_PROMPT_ZH_CN,
-        DEFAULT_HOME_REFRESH_INTERVAL_SECONDS, PROXY_SETTINGS_KEY,
+        DEFAULT_HOME_REFRESH_INTERVAL_SECONDS, DESKTOP_SETTINGS_KEY, PROXY_SETTINGS_KEY,
     };
 
     /// The `outbound_proxy` row exactly as builds before the `system` -> `default`
     /// rename wrote it.
     const LEGACY_PROXY_ROW: &str =
         r#"{"mode":"system","address":"","auth_enabled":false,"username":"","password":""}"#;
+
+    #[tokio::test]
+    async fn cursor_beta_proxy_defaults_on_and_persists_explicit_disable() {
+        let directory = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", directory.path().join("test.db").display());
+        let store = Store::connect(&url).await.unwrap();
+        assert!(
+            store
+                .desktop_settings()
+                .await
+                .unwrap()
+                .cursor_beta_proxy_enabled
+        );
+
+        sqlx::query(
+            "INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, 0)",
+        )
+        .bind(DESKTOP_SETTINGS_KEY)
+        .bind(r#"{"silent_start":true,"show_dock_icon":false}"#)
+        .execute(store.pool())
+        .await
+        .unwrap();
+
+        let mut settings = store.desktop_settings().await.unwrap();
+        assert!(settings.cursor_beta_proxy_enabled);
+        settings.cursor_beta_proxy_enabled = false;
+        store.set_desktop_settings(settings).await.unwrap();
+        assert_eq!(store.desktop_settings().await.unwrap(), settings);
+    }
 
     #[test]
     fn commit_prompt_locale_maps_unknown_interface_languages_to_english() {

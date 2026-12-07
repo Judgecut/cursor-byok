@@ -58,6 +58,12 @@ export async function writeSilentStart(silentStart: boolean): Promise<void> {
   await api.setDesktopSettings({ ...settings, silent_start: silentStart });
 }
 
+export async function writeCursorBetaProxy(enabled: boolean): Promise<void>
+{
+  const settings = await readDesktopSettings();
+  await api.setDesktopSettings({ ...settings, cursor_beta_proxy_enabled: enabled });
+}
+
 export async function writeDockIconVisibility(visible: boolean): Promise<void> {
   const settings = await readDesktopSettings();
   await invoke("set_dock_icon_visible", { visible });

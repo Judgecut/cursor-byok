@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
+  canRestartCursor,
   currentAppVersion,
   hasDockVisibilitySetting,
   hasNativeAppLifecycle,
   readAutostart,
   readDesktopSettings,
   writeAutostart,
+  writeCursorBetaProxy,
   writeDockIconVisibility,
   writeSilentStart,
 } from "../../shared/native/appLifecycle";
@@ -20,12 +22,15 @@ export function AppLifecycleSettingsCard() {
   const message = useMessage();
   const native = hasNativeAppLifecycle();
   const dockVisibilitySetting = hasDockVisibilitySetting();
+  const cursorBetaProxySetting = canRestartCursor();
+  const cursorBetaProxyHintId = useId();
   const { availableVersion, checking, installing } = useUpdateStore();
   const [version, setVersion] = useState("…");
   const [autostart, setAutostart] = useState(false);
   const [loadingAutostart, setLoadingAutostart] = useState(native);
   const [silentStart, setSilentStart] = useState(false);
   const [dockIconVisible, setDockIconVisible] = useState(true);
+  const [cursorBetaProxyEnabled, setCursorBetaProxyEnabled] = useState<boolean | null>(null);
   const [loadingDesktopSettings, setLoadingDesktopSettings] = useState(native);
 
   useEffect(() => {
@@ -41,8 +46,11 @@ export function AppLifecycleSettingsCard() {
           if (disposed) return;
           setSilentStart(settings.silent_start);
           setDockIconVisible(settings.show_dock_icon);
+          setCursorBetaProxyEnabled(settings.cursor_beta_proxy_enabled);
         })
-        .catch(() => {})
+        .catch((cause) => {
+          if (!disposed) message(cause instanceof Error ? cause.message : String(cause));
+        })
         .finally(() => {
           if (disposed) return;
           setLoadingDesktopSettings(false);
@@ -86,6 +94,25 @@ export function AppLifecycleSettingsCard() {
     } catch (cause) {
       message(cause instanceof Error ? cause.message : String(cause));
     } finally {
+      setLoadingDesktopSettings(false);
+    }
+  };
+
+  const toggleCursorBetaProxy = async (enabled: boolean) =>
+  {
+    setLoadingDesktopSettings(true);
+    try
+    {
+      await writeCursorBetaProxy(enabled);
+      setCursorBetaProxyEnabled(enabled);
+      message(t("已保存，下次从 BYOK 重启 Cursor 时生效。"));
+    }
+    catch (cause)
+    {
+      message(cause instanceof Error ? cause.message : String(cause));
+    }
+    finally
+    {
       setLoadingDesktopSettings(false);
     }
   };
@@ -144,6 +171,19 @@ export function AppLifecycleSettingsCard() {
         disabled={loadingDesktopSettings}
         label={t("在 Dock 栏显示")}
         onChange={(visible) => void toggleDockIcon(visible)}
+      />
+    </div>}
+    {cursorBetaProxySetting && <div className={styles.row}>
+      <div>
+        <strong>{t("Beta UI 代理路由")}</strong>
+        <small id={cursorBetaProxyHintId}>{t("默认开启。开启 Cursor 接管后，从 BYOK 重启 Cursor 会将 Beta UI 请求路由到本地代理。切换此设置后，请在 BYOK 主页点击「重启 Cursor」。")}</small>
+      </div>
+      <Switch
+        aria-describedby={cursorBetaProxyHintId}
+        checked={cursorBetaProxyEnabled ?? true}
+        disabled={loadingDesktopSettings || cursorBetaProxyEnabled === null}
+        label={t("Beta UI 代理路由")}
+        onChange={(enabled) => void toggleCursorBetaProxy(enabled)}
       />
     </div>}
     <div className={styles.row}>
