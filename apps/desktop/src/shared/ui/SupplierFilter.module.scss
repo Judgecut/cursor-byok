@@ -194,6 +194,14 @@
   text-align: center;
 }
 
+.callCount
+{
+  flex: 0 0 auto;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .footer {
   display: flex;
   justify-content: flex-end;

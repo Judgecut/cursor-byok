@@ -749,6 +749,24 @@ function listCalls(params: URLSearchParams): CallListResult {
     .slice()
     .sort((left, right) => right.created_at_ms - left.created_at_ms || right.call_id.localeCompare(left.call_id));
 
+  let filterCounts: CallListResult["filter_counts"] = null;
+  if (params.get("filter_counts") === "true")
+  {
+    const suppliers = new Map<string, number>();
+    const models = new Map<string, number>();
+    for (const call of filterDemoCalls(startMs, endMs, null, null))
+    {
+      if (call.call_kind === "cursor_official") continue;
+      const supplier = supplierIdOfCall(call);
+      suppliers.set(supplier, (suppliers.get(supplier) ?? 0) + 1);
+      if (call.supplier_key)
+      {
+        models.set(call.supplier_key, (models.get(call.supplier_key) ?? 0) + 1);
+      }
+    }
+    filterCounts = { suppliers: Object.fromEntries(suppliers), models: Object.fromEntries(models) };
+  }
+
   const average = (read: (call: LlmCall) => number | null) =>
   {
     let sum = 0;
@@ -764,11 +782,14 @@ function listCalls(params: URLSearchParams): CallListResult {
     }
     return count > 0 ? sum / count : null;
   };
+  const includeStatistics = params.get("statistics") === "true" && supplierKeys != null;
+  const pricedCalls = includeStatistics ? filtered.filter((call) => call.cost_status === "priced" && call.total_cost != null) : [];
   return {
     items: filtered.slice(offset, offset + limit),
     total: filtered.length,
-    averages: params.get("averages") === "true" && supplierKeys ? {
-      cost_usd: average((call) => call.cost_status === "priced" && call.total_cost != null ? Number(call.total_cost) : null),
+    filter_counts: filterCounts,
+    statistics: includeStatistics ? {
+      total_cost: pricedCalls.length > 0 ? formatNano(pricedCalls.reduce((sum, call) => sum + toNano(call.total_cost), 0)) : null,
       tokens_per_second: average((call) => call.performance.tokens_per_second ?? call.performance.overall_tokens_per_second),
       first_output_ms: average((call) => call.performance.first_output_ms),
       input_tokens: average((call) => call.input_tokens),

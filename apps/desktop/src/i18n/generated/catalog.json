@@ -78,7 +78,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 177,
+          "line": 199,
           "column": 25
         }
       ]
@@ -189,7 +189,7 @@
         },
         {
           "file": "shared/ui/SupplierFilter.tsx",
-          "line": 23,
+          "line": 25,
           "column": 11
         }
       ]
@@ -284,7 +284,7 @@
       "refs": [
         {
           "file": "shared/ui/SupplierFilter.tsx",
-          "line": 129,
+          "line": 131,
           "column": 9
         }
       ]
@@ -362,7 +362,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 223,
+          "line": 226,
           "column": 29
         },
         {
@@ -479,7 +479,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 247,
+          "line": 269,
           "column": 9
         },
         {
@@ -629,12 +629,12 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 260,
+          "line": 263,
           "column": 72
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 293,
+          "line": 296,
           "column": 51
         }
       ]
@@ -721,7 +721,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 282,
+          "line": 285,
           "column": 29
         }
       ]
@@ -923,7 +923,7 @@
       "refs": [
         {
           "file": "shared/ui/SupplierFilter.tsx",
-          "line": 165,
+          "line": 167,
           "column": 21
         }
       ]
@@ -1143,8 +1143,8 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 167,
-          "column": 79
+          "line": 169,
+          "column": 39
         }
       ]
     },
@@ -1246,8 +1246,8 @@
       "refs": [
         {
           "file": "shared/utils/supplierOptions.ts",
-          "line": 52,
-          "column": 41
+          "line": 53,
+          "column": 36
         }
       ]
     },
@@ -1634,7 +1634,7 @@
       "refs": [
         {
           "file": "shared/ui/ModelSelect.tsx",
-          "line": 170,
+          "line": 173,
           "column": 21
         }
       ]
@@ -2305,7 +2305,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 175,
+          "line": 197,
           "column": 58
         }
       ]
@@ -2322,7 +2322,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 292,
+          "line": 295,
           "column": 15
         }
       ]
@@ -2919,7 +2919,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 167,
+          "line": 160,
           "column": 53
         }
       ]
@@ -3001,12 +3001,12 @@
         },
         {
           "file": "shared/ui/ModelSelect.tsx",
-          "line": 246,
+          "line": 251,
           "column": 102
         },
         {
           "file": "shared/ui/SupplierFilter.tsx",
-          "line": 287,
+          "line": 290,
           "column": 96
         }
       ]
@@ -3695,7 +3695,7 @@
       "refs": [
         {
           "file": "shared/ui/SupplierFilter.tsx",
-          "line": 244,
+          "line": 246,
           "column": 49
         }
       ]
@@ -3777,7 +3777,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 248,
+          "line": 270,
           "column": 9
         },
         {
@@ -4400,7 +4400,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 245,
+          "line": 267,
           "column": 7
         },
         {
@@ -4757,12 +4757,12 @@
         },
         {
           "file": "shared/ui/ModelSelect.tsx",
-          "line": 134,
+          "line": 137,
           "column": 34
         },
         {
           "file": "shared/ui/SupplierFilter.tsx",
-          "line": 126,
+          "line": 128,
           "column": 7
         }
       ]
@@ -4898,6 +4898,11 @@
         "cost"
       ],
       "refs": [
+        {
+          "file": "features/calls/CallTable.tsx",
+          "line": 202,
+          "column": 59
+        },
         {
           "file": "features/home/breakdown/breakdownShared.tsx",
           "line": 308,
@@ -5121,7 +5126,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 173,
+          "line": 176,
           "column": 15
         },
         {
@@ -5255,7 +5260,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1005,
+          "line": 1011,
           "column": 43
         }
       ]
@@ -5309,7 +5314,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 298,
+          "line": 318,
           "column": 31
         },
         {
@@ -5348,7 +5353,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 287,
+          "line": 290,
           "column": 29
         }
       ]
@@ -5561,6 +5566,11 @@
           "file": "features/settings/ModelPricingCard.tsx",
           "line": 425,
           "column": 29
+        },
+        {
+          "file": "shared/ui/SupplierFilter.tsx",
+          "line": 285,
+          "column": 74
         }
       ]
     },
@@ -6040,7 +6050,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 1000,
+          "line": 1006,
           "column": 43
         }
       ]
@@ -6411,7 +6421,7 @@
       "refs": [
         {
           "file": "shared/api.ts",
-          "line": 914,
+          "line": 920,
           "column": 21
         }
       ]
@@ -6788,12 +6798,12 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 266,
+          "line": 269,
           "column": 48
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 272,
+          "line": 275,
           "column": 44
         }
       ]
@@ -6974,7 +6984,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 187,
+          "line": 190,
           "column": 15
         },
         {
@@ -7103,7 +7113,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 264,
+          "line": 267,
           "column": 15
         }
       ]
@@ -7447,7 +7457,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 178,
+          "line": 200,
           "column": 66
         }
       ]
@@ -7605,7 +7615,7 @@
       "refs": [
         {
           "file": "shared/ui/ModelSelect.tsx",
-          "line": 134,
+          "line": 137,
           "column": 44
         }
       ]
@@ -7808,7 +7818,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 205,
+          "line": 208,
           "column": 15
         },
         {
@@ -7896,7 +7906,7 @@
       "refs": [
         {
           "file": "shared/ui/SupplierFilter.tsx",
-          "line": 187,
+          "line": 189,
           "column": 21
         }
       ]
@@ -8585,12 +8595,12 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 336,
+          "line": 339,
           "column": 32
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 339,
+          "line": 342,
           "column": 25
         },
         {
@@ -8756,7 +8766,7 @@
         },
         {
           "file": "shared/ui/ModelSelect.tsx",
-          "line": 247,
+          "line": 252,
           "column": 67
         }
       ]
@@ -8780,7 +8790,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 210,
+          "line": 213,
           "column": 29
         }
       ]
@@ -9028,7 +9038,7 @@
         },
         {
           "file": "shared/ui/SupplierFilter.tsx",
-          "line": 279,
+          "line": 281,
           "column": 75
         }
       ]
@@ -9294,12 +9304,12 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 260,
+          "line": 263,
           "column": 63
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 293,
+          "line": 296,
           "column": 42
         }
       ]
@@ -9491,7 +9501,7 @@
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 270,
+          "line": 273,
           "column": 15
         },
         {
@@ -10290,8 +10300,8 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 295,
-          "column": 43
+          "line": 316,
+          "column": 49
         },
         {
           "file": "features/home/HomePage.tsx",
@@ -10373,7 +10383,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 193,
+          "line": 196,
           "column": 15
         },
         {
@@ -11018,7 +11028,7 @@
       "refs": [
         {
           "file": "shared/ui/SupplierFilter.tsx",
-          "line": 288,
+          "line": 291,
           "column": 61
         }
       ]
@@ -11124,8 +11134,8 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 199,
-          "column": 29
+          "line": 171,
+          "column": 21
         },
         {
           "file": "features/home/metrics/HomeMetrics.tsx",
@@ -11903,7 +11913,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 333,
+          "line": 336,
           "column": 15
         },
         {
@@ -12484,7 +12494,7 @@
       "refs": [
         {
           "file": "shared/ui/ModelSelect.tsx",
-          "line": 182,
+          "line": 187,
           "column": 21
         }
       ]
@@ -12823,7 +12833,7 @@
       "refs": [
         {
           "file": "shared/ui/ModelSelect.tsx",
-          "line": 208,
+          "line": 213,
           "column": 49
         }
       ]

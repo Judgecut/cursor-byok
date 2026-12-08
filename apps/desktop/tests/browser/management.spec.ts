@@ -616,53 +616,102 @@ test("refreshes call history at the saved interval while the page is active", as
   await expect(interval).toHaveValue("10");
 });
 
-test("filters call history by one model and keeps its averages across pages", async ({ page, management }) =>
+test("scopes model and supplier counts to the time range and keeps model statistics across pages", async ({ page, management }) =>
 {
   const base = management.call.call;
-  management.overview.available_models = ["alpha", "beta"].map((model) => ({
+  const now = Date.now();
+  management.overview.available_models = ["alpha", "beta", "older"].map((model) => ({
     supplier_key: model, source_kind: "builtin", endpoint_key: "https://example.com", model_id: `model-${model}`,
-    label: `Model ${model}`, group: "Supplier", provider_type: "openai", plugin_icon: null, active: true,
+    label: `Model ${model}`, group: `Supplier ${model}`, provider_type: "openai", plugin_icon: null, active: true,
+  }));
+  management.overview.available_suppliers = ["alpha", "beta", "older"].map((supplier) => ({
+    supplier_id: supplier, provider_id: null, source_kind: "builtin", endpoint_key: "https://example.com",
+    label: `Supplier ${supplier}`, provider_type: "openai", plugin_icon: null, active: true, model_count: 1,
   }));
   const calls = [
-    { ...base, call_id: "beta-call", model_id: "model-beta", supplier_key: "beta" },
-    ...Array.from({ length: 101 }, (_, index) => ({ ...base, call_id: `alpha-call-${index}`, model_id: "model-alpha", supplier_key: "alpha" })),
+    { ...base, call_id: "beta-call", model_id: "model-beta", supplier_key: "beta", created_at_ms: now - 2 * 60 * 60_000 },
+    ...Array.from({ length: 101 }, (_, index) => ({ ...base, call_id: `alpha-call-${index}`, model_id: "model-alpha", supplier_key: "alpha", created_at_ms: now - 60_000 - index })),
+    { ...base, call_id: "older-call", model_id: "model-older", supplier_key: "older", created_at_ms: now - 24 * 60 * 60_000 },
   ];
   await page.route("**/__byok-api__/api/llm-calls?*", async (route) =>
   {
     const params = new URL(route.request().url()).searchParams;
     const keys: string[] = JSON.parse(params.get("supplier_keys") ?? "[]");
-    const filtered = keys.length > 0 ? calls.filter((call) => keys.includes(call.supplier_key)) : calls;
+    const suppliers: string[] = JSON.parse(params.get("suppliers") ?? "[]");
+    const inRange = calls.filter((call) => call.created_at_ms >= Number(params.get("start_ms") ?? 0) && call.created_at_ms < Number(params.get("end_ms") ?? Infinity));
+    const filtered = inRange.filter((call) => (!keys.length || keys.includes(call.supplier_key)) && (!suppliers.length || suppliers.includes(call.supplier_key)));
+    const counts: Record<string, number> = {};
+    for (const call of inRange)
+    {
+      counts[call.supplier_key] = (counts[call.supplier_key] ?? 0) + 1;
+    }
     const offset = Number(params.get("offset"));
     const limit = Number(params.get("limit"));
-    const averages = params.get("averages") === "true" ? {
-      cost_usd: null, tokens_per_second: 35, first_output_ms: 750, input_tokens: 42,
+    const statistics = params.get("statistics") === "true" ? {
+      total_cost: "1.25", tokens_per_second: 35, first_output_ms: 750, input_tokens: 42,
       output_tokens: 15, total_tokens: 57, cache_read_tokens: 0, cache_write_tokens: null,
       reasoning_tokens: null, message_count: 1, tool_count: 0,
     } : null;
-    await route.fulfill({ json: { items: filtered.slice(offset, offset + limit), total: filtered.length, averages } });
+    const filter_counts = params.get("filter_counts") === "true" ? { suppliers: counts, models: counts } : null;
+    await route.fulfill({ json: { items: filtered.slice(offset, offset + limit), total: filtered.length, statistics, filter_counts } });
   });
 
+  const firstCallsRequest = page.waitForRequest((request) =>
+  {
+    const url = new URL(request.url());
+    return url.pathname.endsWith("/api/llm-calls") && url.searchParams.get("filter_counts") === "true";
+  });
   await page.goto("#/calls");
+  await expect(page.getByRole("button", { name: "Last 12 hours", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const initialParams = new URL((await firstCallsRequest).url()).searchParams;
+  expect(Number(initialParams.get("end_ms")) - Number(initialParams.get("start_ms"))).toBe(12 * 60 * 60_000);
   const filter = page.getByRole("button", { name: /^Filter: Model,/ });
+  const supplierFilter = page.getByRole("button", { name: /^Filter providers:/ });
   await expect(page.getByRole("cell", { name: "beta-call", exact: true })).toBeVisible();
+  await supplierFilter.click();
+  await expect(page.getByRole("option", { name: /Supplier alpha.*101 calls/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Supplier beta.*1 calls/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Supplier older/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await filter.click();
-  await page.getByRole("option", { name: "Model alpha", exact: true }).click();
+  const modelMenu = page.getByRole("listbox", { name: "Model", exact: true });
+  await expect(modelMenu).toBeVisible();
+  await expect(modelMenu).not.toContainText(/\d+ calls/);
+  expect((await modelMenu.boundingBox())!.width).toBeGreaterThan(200);
+  await expect(page.getByRole("option", { name: /model-older/ })).toHaveCount(0);
+  await page.getByRole("option", { name: "model-alpha", exact: true }).click();
   await expect(filter).toHaveAttribute("aria-expanded", "false");
+  await expect(filter).toHaveText("Model");
+  expect((await filter.boundingBox())!.width).toBeLessThan(120);
   await expect(page.getByRole("cell", { name: "beta-call", exact: true })).toHaveCount(0);
   await expect(page.getByRole("cell", { name: "alpha-call-0", exact: true })).toBeVisible();
   const input = page.getByRole("columnheader", { name: /Input Token/ });
+  const cost = page.getByRole("columnheader", { name: /Estimated cost/ });
   await expect(input).toContainText("Average 42");
+  await expect(cost).toContainText("Total: $1.25");
   await expect(page.getByRole("columnheader", { name: /Cache Read/ })).toContainText("Average 0");
   await expect(page.getByRole("columnheader", { name: /Cache Write/ })).toContainText("Average —");
 
   await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(page.getByRole("cell", { name: "alpha-call-100", exact: true })).toBeVisible();
   await expect(input).toContainText("Average 42");
+  await expect(cost).toContainText("Total: $1.25");
 
   await filter.click();
+  await expect(page.getByRole("option", { name: "model-alpha", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("option", { name: "All models", exact: true }).click();
   await expect(page.getByRole("cell", { name: "beta-call", exact: true })).toBeVisible();
   await expect(input).toHaveText("Input Token");
+
+  await page.getByRole("button", { name: "Last hour", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "alpha-call-0", exact: true })).toBeVisible();
+  await supplierFilter.click();
+  await expect(page.getByRole("option", { name: /Supplier alpha.*101 calls/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Supplier beta/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await filter.click();
+  await expect(page.getByRole("option", { name: "model-alpha", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: /model-beta/ })).toHaveCount(0);
 });
 
 test("pauses call history polling when unfocused or hidden, refreshes once on focus, and resumes interval while focused", async ({ page }) =>
@@ -1831,7 +1880,7 @@ test("preserves overview table scroll position across call pagination, page size
   }).toBe(true);
 });
 
-test("shows creator icons before model names in call records and overview model breakdown", async ({ page, management }) =>
+test("shows creator icons beside actual model names in call records, the model filter, and overview breakdown", async ({ page, management }) =>
 {
   const emptyRates = { input_per_million: null, output_per_million: null, cache_read_per_million: null, cache_write_per_million: null };
   const pricingRow = (model_id: string, creator_provider_id: string | null): SupplierPricingView => ({
@@ -1843,7 +1892,11 @@ test("shows creator icons before model names in call records and overview model 
     { ...management.call.call, call_id: "matched-call", model_id: "gemini-4-neon", display_name: "Gemini 4 Neon" },
     { ...management.call.call, call_id: "unmatched-call", model_id: "mystery-model", display_name: "Mystery Model" },
   ];
-  await page.route("**/__byok-api__/api/llm-calls?*", (route) => route.fulfill({ json: { items: calls, total: calls.length } }));
+  management.overview.available_models = calls.map((call) => ({
+    supplier_key: call.model_id, source_kind: "builtin", endpoint_key: "https://gateway.example", model_id: call.model_id,
+    label: call.display_name, group: "Gateway", provider_type: "openai", plugin_icon: null, active: true,
+  }));
+  await page.route("**/__byok-api__/api/llm-calls?*", (route) => route.fulfill({ json: { items: calls, total: calls.length, filter_counts: { suppliers: {}, models: { "gemini-4-neon": 1, "mystery-model": 1 } } } }));
 
   const modelSummaryBase: Omit<OverviewModelSummary, "model_id"> = {
     supplier_count: 1,
@@ -1889,6 +1942,13 @@ test("shows creator icons before model names in call records and overview model 
 
   await page.goto("#/calls");
   await assertCallIcons();
+  await page.getByRole("button", { name: /^Filter: Model,/ }).click();
+  const matchedOption = page.getByRole("option", { name: "gemini-4-neon", exact: true });
+  await expect(matchedOption.locator("img")).toHaveAttribute("src", /\/gemini-[^/]+\.png$/);
+  const unmatchedOption = page.getByRole("option", { name: "mystery-model", exact: true });
+  await expect(unmatchedOption).toBeVisible();
+  await expect(unmatchedOption.locator("img, svg")).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await page.goto("#/");
   const modelTable = page.getByRole("table", { name: "Statistics by model", exact: true });

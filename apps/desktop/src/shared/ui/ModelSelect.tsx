@@ -23,6 +23,7 @@ export type ModelSelectOption = {
 type ModelSelectProps = {
   label: string;
   options: ModelSelectOption[];
+  compact?: boolean;
   disabled?: boolean;
 } & (
   | { mode: "single"; value: string; onChange: (value: string) => void }
@@ -32,6 +33,8 @@ type ModelSelectProps = {
 type MenuItem =
   | { kind: "group"; key: string; group: ModelSelectGroup; options: ModelSelectOption[] }
   | { kind: "option"; key: string; option: ModelSelectOption };
+
+const COMPACT_MENU_WIDTH = 240;
 
 function groupedItems(options: ModelSelectOption[]): MenuItem[] {
   const groups = new Map<string, { group: ModelSelectGroup; options: ModelSelectOption[] }>();
@@ -85,7 +88,7 @@ function GroupCheckbox({ group, options, selected, onChange }: {
 }
 
 export function ModelSelect(props: ModelSelectProps) {
-  const { label, options, disabled, mode } = props;
+  const { label, options, compact, disabled, mode } = props;
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -102,17 +105,17 @@ export function ModelSelect(props: ModelSelectProps) {
   useLayoutEffect(() => {
     if (!open || !root.current || !menu.current) return;
     return autoUpdate(root.current, menu.current, () => void computePosition(root.current!, menu.current!, {
-      placement: "bottom-start",
+      placement: compact ? "bottom-end" : "bottom-start",
       middleware: [offset(5), flip({ padding: 10 }), shift({ padding: 10 }), size({
         padding: 10,
-        apply: ({ rects, availableHeight }) => setPosition((current) => ({
+        apply: ({ rects, availableWidth, availableHeight }) => setPosition((current) => ({
           ...current,
-          width: rects.reference.width,
+          width: compact ? Math.min(COMPACT_MENU_WIDTH, availableWidth) : rects.reference.width,
           maxHeight: Math.max(120, availableHeight),
         })),
       })],
     }).then(({ x, y }) => setPosition((current) => ({ ...current, left: x, top: y }))));
-  }, [open]);
+  }, [compact, open]);
 
   const close = () => {
     setOpen(false);
@@ -155,13 +158,13 @@ export function ModelSelect(props: ModelSelectProps) {
 
   const openMenu = () => {
     if (disabled) return;
-    const width = root.current?.getBoundingClientRect().width;
+    const width = compact ? COMPACT_MENU_WIDTH : root.current?.getBoundingClientRect().width;
     if (width) setPosition((current) => ({ ...current, width }));
     setOpen(true);
   };
 
   return <>
-    <div ref={root} className={styles.target} data-open={open || undefined} data-disabled={disabled || undefined}>
+    <div ref={root} className={styles.target} data-compact={compact || undefined} data-open={open || undefined} data-disabled={disabled || undefined}>
       <button
         ref={trigger}
         type="button"
@@ -174,7 +177,9 @@ export function ModelSelect(props: ModelSelectProps) {
         onClick={() => { if (open) close(); else openMenu(); }}
         onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); openMenu(); } }}
       >
-        <span>{label}</span><span className={styles.summary} aria-hidden="true">{summary}</span><Icon icon={chevronDownIcon} size="1.1em" />
+        <span>{label}</span>
+        {!compact && <span className={styles.summary} aria-hidden="true">{summary}</span>}
+        <Icon icon={chevronDownIcon} size="1.1em" />
       </button>
       {mode === "multiple" && props.value.length > 0 && <button
         type="button"

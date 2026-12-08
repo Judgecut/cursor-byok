@@ -3,7 +3,8 @@ import { useKeepAliveContext } from "keepalive-for-react";
 import { useI18n } from "../../i18n/store";
 import {
   api,
-  type CallAverages,
+  type CallFilterCounts,
+  type CallStatistics,
   type LlmCall,
   type OverviewFilterModel,
   type OverviewFilterSupplier,
@@ -14,6 +15,7 @@ import { ModelSelect } from "../../shared/ui/ModelSelect";
 import { SupplierFilter } from "../../shared/ui/SupplierFilter";
 import { buildModelFilterOptions, buildSupplierFilterOptions } from "../../shared/utils/supplierOptions";
 import { resolveTimeRange, type CustomRange, type OverviewRangePreset, type QuickPreset } from "../../shared/utils/timeRange";
+import { useModelIcon } from "../../shared/utils/useModelIcon";
 import { PageActions } from "../../shell/PageActions";
 import { PageContent } from "../../shell/layout/PageContent";
 import { OverviewTimeRangeFilter } from "../home/overview/OverviewTimeRangeFilter";
@@ -23,12 +25,19 @@ import styles from "./CallsPage.module.scss";
 const DEFAULT_CALLS_PAGE_SIZE = 100;
 const OVERVIEW_MODELS = "overview-models";
 
+function selectionsWithCalls(selected: string[], counts: Record<string, number>): string[]
+{
+  const available = selected.filter((key) => Object.hasOwn(counts, key));
+  return available.length === selected.length ? selected : available;
+}
+
 export function CallsPage() {
   const { overview, plugins, providers, pendingCallsFilter, refreshTick, callsRefreshIntervalSeconds } = useAppStore();
   const { active } = useKeepAliveContext();
   const foreground = useWindowForeground();
   const { locale } = useI18n();
-  const [preset, setPreset] = useState<OverviewRangePreset | "all">("all");
+  const modelIcon = useModelIcon();
+  const [preset, setPreset] = useState<OverviewRangePreset | "all">("twelve-hours");
   const [quick, setQuick] = useState<QuickPreset | null>(null);
   const [customRange, setCustomRange] = useState<CustomRange | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
@@ -38,11 +47,13 @@ export function CallsPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_CALLS_PAGE_SIZE);
   const [callsResult, setCallsResult] = useState<{
     filterKey: string;
+    rangeKey: string;
     page: number;
     pageSize: number;
     items: LlmCall[];
     total: number;
-    averages: CallAverages | null;
+    statistics: CallStatistics | null;
+    filterCounts: CallFilterCounts | null;
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -50,16 +61,8 @@ export function CallsPage() {
   const [modelCatalog, setModelCatalog] = useState<OverviewFilterModel[]>([]);
   const [manualRefreshTick, setManualRefreshTick] = useState(0);
 
-  const filterKey = useMemo(
-    () => JSON.stringify({
-      preset,
-      quick,
-      customRange,
-      suppliers: selectedSuppliers,
-      models: modelKeys,
-    }),
-    [customRange, modelKeys, preset, quick, selectedSuppliers],
-  );
+  const rangeKey = JSON.stringify([preset, quick, customRange]);
+  const filterKey = JSON.stringify([rangeKey, selectedSuppliers, modelKeys]);
 
   // Sync supplier & model catalogs when opened directly before/without visiting Overview.
   useEffect(() => {
@@ -103,7 +106,8 @@ export function CallsPage() {
       endMs: range?.endMs,
       suppliers: selectedSuppliers,
       supplierKeys: modelKeys,
-      averages: modelKeys.length === 1,
+      statistics: modelKeys.length === 1,
+      filterCounts: true,
       limit: requestPageSize,
       offset: (requestPage - 1) * requestPageSize,
     }, { signal }).then((result) => {
@@ -113,12 +117,26 @@ export function CallsPage() {
       }
       setCallsResult({
         filterKey: requestFilterKey,
+        rangeKey,
         page: requestPage,
         pageSize: requestPageSize,
         items: result.items,
         total: result.total,
-        averages: result.averages,
+        statistics: result.statistics,
+        filterCounts: result.filter_counts,
       });
+      const counts = result.filter_counts;
+      if (counts)
+      {
+        const suppliersWithCalls = selectionsWithCalls(selectedSuppliers, counts.suppliers);
+        const modelsWithCalls = selectionsWithCalls(modelKeys, counts.models);
+        if (suppliersWithCalls !== selectedSuppliers || modelsWithCalls !== modelKeys)
+        {
+          setSelectedSuppliers(suppliersWithCalls);
+          setModelKeys(modelsWithCalls);
+          setPage(1);
+        }
+      }
       setError(null);
     }).catch((cause) => {
       if (signal.aborted || !isWindowForeground())
@@ -132,7 +150,7 @@ export function CallsPage() {
         setLoading(false);
       }
     });
-  }, [customRange, filterKey, modelKeys, page, pageSize, preset, quick, selectedSuppliers]);
+  }, [customRange, filterKey, modelKeys, page, pageSize, preset, quick, rangeKey, selectedSuppliers]);
 
   useEffect(() =>
   {
@@ -162,21 +180,25 @@ export function CallsPage() {
     };
   }, [active, callsRefreshIntervalSeconds, foreground, loadCalls, manualRefreshTick, refreshTick]);
 
+  const filterCounts = callsResult?.rangeKey === rangeKey ? callsResult.filterCounts : null;
   const supplierOptions = useMemo(
     () => buildSupplierFilterOptions(
       supplierCatalog.length > 0 ? supplierCatalog : overview.available_suppliers,
       plugins,
       locale,
       new Map(providers.map((provider) => [provider.provider_id, provider.icon])),
-    ),
-    [locale, overview.available_suppliers, plugins, providers, supplierCatalog],
+    ).flatMap((option) => {
+      const count = filterCounts?.suppliers[option.value];
+      return count ? [{ ...option, count }] : [];
+    }),
+    [filterCounts, locale, overview.available_suppliers, plugins, providers, supplierCatalog],
   );
 
   const filterGroup = { key: "call-model-filter", label: t("模型筛选") };
   const modelOptions = [
     { value: "", label: t("全部模型"), group: filterGroup },
     ...(modelKeys.length > 1 ? [{ value: OVERVIEW_MODELS, label: t("总览所选模型"), group: filterGroup }] : []),
-    ...buildModelFilterOptions(modelCatalog.length > 0 ? modelCatalog : overview.available_models, plugins, locale),
+    ...buildModelFilterOptions(modelCatalog.length > 0 ? modelCatalog : overview.available_models, plugins, locale, (model) => ({ label: model.model_id, ...(modelIcon(model.model_id) ?? { src: model.plugin_icon ?? undefined }) })).filter((option) => filterCounts && Object.hasOwn(filterCounts.models, option.value)),
   ];
 
   const applyCustom = (range: CustomRange) => {
@@ -250,7 +272,7 @@ export function CallsPage() {
   const content = <div className={styles.page} data-model-selected={modelKeys.length === 1 || undefined}>
     <CallTable
       calls={calls}
-      averages={matchingResult?.averages}
+      statistics={matchingResult?.statistics}
       queryKey={`${filterKey}|${page}|${pageSize}`}
       ready={hasMatchingCallsPage && !error}
       onDetails={(call) => void appStore.openCallDetails(call.call_id)}
@@ -291,9 +313,7 @@ export function CallsPage() {
       />
     </PageActions>
     <PageActions>
-      <div className={styles.modelFilter}>
-        <ModelSelect mode="single" label={t("模型")} value={modelKeys.length > 1 ? OVERVIEW_MODELS : modelKeys[0] ?? ""} options={modelOptions} onChange={changeModel} />
-      </div>
+      <ModelSelect compact mode="single" label={t("模型")} value={modelKeys.length > 1 ? OVERVIEW_MODELS : modelKeys[0] ?? ""} options={modelOptions} onChange={changeModel} />
     </PageActions>
     <PageContent fixed title={t("调用")} sections={[{ key: "calls", estimatedHeight: 720, content }]} />
   </>;

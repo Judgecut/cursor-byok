@@ -89,10 +89,10 @@
   font-family: var(--oa-number-font);
 }
 
-.columnAverage
+.columnStatistic
 {
   display: block;
-  color: var(--vscode-foreground);
+  color: var(--vscode-textLink-foreground);
   font-variant-numeric: tabular-nums;
 }
 

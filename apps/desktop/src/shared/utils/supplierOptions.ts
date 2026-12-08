@@ -2,7 +2,7 @@ import type { Locale } from "../../i18n/runtime";
 import { pluginText, type OverviewFilterModel, type OverviewFilterSupplier, type PluginDescriptor } from "../api";
 import type { ModelSelectOption } from "../ui/ModelSelect";
 import type { SupplierFilterOption } from "../ui/SupplierFilter";
-import { historicalSupplierBrand, resolveSupplierIcon } from "./providerIcons";
+import { historicalSupplierBrand, resolveSupplierIcon, type IconVisual } from "./providerIcons";
 
 export function buildPluginLabelMap(plugins: PluginDescriptor[], locale: Locale): Map<string, string> {
   const labels = new Map<string, string>();
@@ -42,14 +42,15 @@ export function buildModelFilterOptions(
   models: OverviewFilterModel[],
   plugins: PluginDescriptor[],
   locale: Locale,
+  presentModel: (model: OverviewFilterModel) => IconVisual & { label: string } = (model) => ({ label: model.label, ...resolveSupplierIcon(model) }),
 ): ModelSelectOption[] {
   const pluginGroups = buildPluginLabelMap(plugins, locale);
   return models.map((item) => {
     const groupLabel = (item.source_kind === "plugin" ? pluginGroups.get(item.endpoint_key) : undefined) || item.group;
-    const { icon, src } = resolveSupplierIcon(item);
+    const { label, icon, src } = presentModel(item);
     return {
       value: item.supplier_key,
-      label: item.active ? item.label : t("{label}（历史）", { label: item.label }),
+      label: item.active ? label : t("{label}（历史）", { label }),
       group: { key: groupLabel, label: groupLabel },
       iconSrc: src,
       icon,

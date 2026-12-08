@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { VirtualList } from "../virtual/VirtualList";
 import type { VirtualListApi } from "../virtual/virtualTypes";
+import { formatInteger } from "../utils/numberFormat";
 import { Icon, type IconProps } from "./Icon";
 import { checkIcon, chevronDownIcon, windowCloseIcon } from "./icons";
 import styles from "./SupplierFilter.module.scss";
@@ -14,6 +15,7 @@ export type SupplierFilterOption = {
   active: boolean;
   icon?: IconProps["icon"];
   iconSrc?: string;
+  count?: number;
 };
 
 export function SupplierFilter({
@@ -280,6 +282,7 @@ export function SupplierFilter({
               </span>
               <span className={styles.endpoint} title={option.endpointKey}>{option.endpointKey}</span>
             </span>
+            {option.count != null && <span className={styles.callCount}>{t("{calls} 次调用", { calls: formatInteger(option.count) })}</span>}
           </label>}
         </VirtualList>
       </div>

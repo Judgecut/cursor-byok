@@ -16,7 +16,9 @@ pub struct CallQuery {
     suppliers: Option<String>,
     supplier_keys: Option<String>,
     #[serde(default)]
-    averages: bool,
+    statistics: bool,
+    #[serde(default)]
+    filter_counts: bool,
     #[serde(default = "default_limit")]
     limit: i64,
     #[serde(default)]
@@ -35,7 +37,11 @@ pub async fn list(
         limit: query.limit,
         offset: query.offset,
     };
-    Ok(Json(service.calls(&filter, query.averages).await?))
+    Ok(Json(
+        service
+            .calls(&filter, query.statistics, query.filter_counts)
+            .await?,
+    ))
 }
 
 pub async fn detail(

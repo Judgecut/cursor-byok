@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { CallAverages, LlmCall } from "../../shared/api";
+import type { CallStatistics, LlmCall } from "../../shared/api";
 import { useCurrencyDisplay } from "../../shared/store/appStore";
 import controls from "../../shared/ui/Controls.module.scss";
 import { DataTable, type DataTableColumn, type ServerPagination } from "../../shared/ui/DataTable";
@@ -124,7 +124,7 @@ function statusDotTitle(call: LlmCall): string
 
 export function CallTable({
   calls,
-  averages,
+  statistics,
   animate,
   queryKey,
   ready,
@@ -134,7 +134,7 @@ export function CallTable({
   emptyText,
 }: {
   calls: LlmCall[];
-  averages?: CallAverages | null;
+  statistics?: CallStatistics | null;
   animate?: boolean;
   queryKey: string;
   ready: boolean;
@@ -155,18 +155,21 @@ export function CallTable({
       <span className={styles.modelName}>{modelId}</span>
     </span>;
   };
-  const averageHeader = (label: string, key: keyof CallAverages, format: (value: number) => string = averageNumber.format) =>
+  const headerWithStatistic = (label: string, statistic: string) => <>
+    {label}
+    <span className={styles.columnStatistic} title={t("按当前筛选范围内有该项数据的记录计算")}>{statistic}</span>
+  </>;
+  const averageHeader = (label: string, key: Exclude<keyof CallStatistics, "total_cost">, format: (value: number) => string = averageNumber.format) =>
   {
-    if (!averages)
+    if (!statistics)
     {
       return label;
     }
-    const mean = averages[key];
-    return <>
-      {label}
-      <span className={styles.columnAverage} title={t("按当前筛选范围内有该项数据的记录计算")}>{t("均值 {value}", { value: mean == null ? "—" : format(mean) })}</span>
-    </>;
+    const mean = statistics[key];
+    return headerWithStatistic(label, t("均值 {value}", { value: mean == null ? "—" : format(mean) }));
   };
+  const costLabel = t("估算费用");
+  const costTotal = statistics?.total_cost;
   const columns: DataTableColumn<LlmCall>[] = [
     {
       key: "status",
@@ -196,7 +199,7 @@ export function CallTable({
     },
     {
       key: "estimated_cost",
-      header: averageHeader(t("估算费用"), "cost_usd", (usd) => formatDisplayCost(usd.toFixed(9), currency, exchangeRate)),
+      header: statistics ? headerWithStatistic(costLabel, t("合计：{cost}", { cost: costTotal == null ? "—" : formatDisplayCost(costTotal, currency, exchangeRate) })) : costLabel,
       render: (call) => renderCost(call, currency, exchangeRate),
       title: (call) => costTitle(call, currency, exchangeRate),
     },

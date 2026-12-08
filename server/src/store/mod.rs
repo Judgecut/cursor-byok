@@ -24,7 +24,7 @@ mod writer;
 pub use cas::*;
 pub(crate) use cursor_traces::BufferedCursorTraceChunk;
 pub(crate) use llm_calls::{BufferedLlmChunk, ContextUsageAnchor, TimelineCallRef};
-pub use llm_calls::{CallAverages, CallFinish, LlmCallFilter};
+pub use llm_calls::{CallFilterCounts, CallFinish, CallStatistics, LlmCallFilter};
 pub(crate) use overview::normalize_string_array_filter;
 pub use overview::{CostQuotaRange, CostQuotaUsage};
 pub use pricing::{

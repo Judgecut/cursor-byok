@@ -13,6 +13,12 @@
   &:focus-within,
   &[data-open] { border-color: var(--vscode-focusBorder); }
   &[data-disabled] { opacity: 0.55; }
+
+  &[data-compact]
+  {
+    width: auto;
+    height: 26px;
+  }
 }
 
 .trigger {
@@ -29,6 +35,12 @@
   border: 0;
   font-size: type.$font-size-xs;
   text-align: left;
+
+  [data-compact] > &
+  {
+    grid-template-columns: auto auto;
+    white-space: nowrap;
+  }
 }
 
 .clear {
