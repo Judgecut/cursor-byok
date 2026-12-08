@@ -4,4 +4,19 @@
   min-width: 0;
   min-height: 0;
   display: flex;
+
+  &[data-model-selected]
+  {
+    --data-table-header-height: 44px;
+  }
+}
+
+.modelFilter
+{
+  width: 180px;
+
+  > div
+  {
+    height: 26px;
+  }
 }

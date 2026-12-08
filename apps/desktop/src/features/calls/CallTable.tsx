@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { LlmCall } from "../../shared/api";
+import type { CallAverages, LlmCall } from "../../shared/api";
 import { useCurrencyDisplay } from "../../shared/store/appStore";
 import controls from "../../shared/ui/Controls.module.scss";
 import { DataTable, type DataTableColumn, type ServerPagination } from "../../shared/ui/DataTable";
@@ -24,7 +24,7 @@ import { useCallHighlights } from "./useCallHighlights";
 const value = (input: string | number | null) => input ?? "-";
 const tokenCount = (input: number | null) => input == null ? "-" : formatCompactInteger(input);
 const tokenTitle = (input: number | null) => input == null ? undefined : formatInteger(input);
-const callModelId = (call: LlmCall) => call.model_id;
+const averageNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
 function hasReportedUsage(call: LlmCall) {
   return call.call_kind !== "cursor_official" && call.input_tokens != null;
@@ -124,7 +124,7 @@ function statusDotTitle(call: LlmCall): string
 
 export function CallTable({
   calls,
-  groupByModel = false,
+  averages,
   animate,
   queryKey,
   ready,
@@ -134,7 +134,7 @@ export function CallTable({
   emptyText,
 }: {
   calls: LlmCall[];
-  groupByModel?: boolean;
+  averages?: CallAverages | null;
   animate?: boolean;
   queryKey: string;
   ready: boolean;
@@ -147,13 +147,25 @@ export function CallTable({
   const modelIcon = useModelIcon();
   const isFirstPage = (serverPagination?.page ?? 1) === 1;
   const rowRef = useCallHighlights(calls, queryKey, ready, isFirstPage, animate);
-  const renderModel = (modelId: string, label: string = modelId) =>
+  const renderModel = (modelId: string) =>
   {
     const visual = modelIcon(modelId);
     return <span className={styles.modelCell}>
       {visual && <Icon {...visual} />}
-      <span className={styles.modelName}>{label}</span>
+      <span className={styles.modelName}>{modelId}</span>
     </span>;
+  };
+  const averageHeader = (label: string, key: keyof CallAverages, format: (value: number) => string = averageNumber.format) =>
+  {
+    if (!averages)
+    {
+      return label;
+    }
+    const mean = averages[key];
+    return <>
+      {label}
+      <span className={styles.columnAverage} title={t("按当前筛选范围内有该项数据的记录计算")}>{t("均值 {value}", { value: mean == null ? "—" : format(mean) })}</span>
+    </>;
   };
   const columns: DataTableColumn<LlmCall>[] = [
     {
@@ -184,7 +196,7 @@ export function CallTable({
     },
     {
       key: "estimated_cost",
-      header: t("估算费用"),
+      header: averageHeader(t("估算费用"), "cost_usd", (usd) => formatDisplayCost(usd.toFixed(9), currency, exchangeRate)),
       render: (call) => renderCost(call, currency, exchangeRate),
       title: (call) => costTitle(call, currency, exchangeRate),
     },
@@ -195,7 +207,7 @@ export function CallTable({
     },
     {
       key: "speed",
-      header: t("速度（tok/s）"),
+      header: averageHeader(t("速度（tok/s）"), "tokens_per_second", (speed) => formatSpeed(speed, "estimated")),
       title: (call) => generationSpeedTooltip(call.performance),
       render: ({ performance }) =>
       {
@@ -208,37 +220,37 @@ export function CallTable({
     },
     {
       key: "first_output",
-      header: t("首次输出（s）"),
+      header: averageHeader(t("首次输出（s）"), "first_output_ms", formatFirstOutput),
       title: (call) => generationSpeedTooltip(call.performance),
       render: (call) => formatFirstOutput(call.performance.first_output_ms),
     },
     {
       key: "input_tokens",
-      header: "Input Token",
+      header: averageHeader("Input Token", "input_tokens"),
       render: (call) => tokenCount(call.input_tokens),
       title: (call) => tokenTitle(call.input_tokens),
     },
     {
       key: "output_tokens",
-      header: "Output Token",
+      header: averageHeader("Output Token", "output_tokens"),
       render: (call) => tokenCount(call.output_tokens),
       title: (call) => tokenTitle(call.output_tokens),
     },
     {
       key: "total_tokens",
-      header: "Total Token",
+      header: averageHeader("Total Token", "total_tokens"),
       render: (call) => tokenCount(call.total_tokens),
       title: (call) => tokenTitle(call.total_tokens),
     },
     {
       key: "cache_read",
-      header: "Cache Read",
+      header: averageHeader("Cache Read", "cache_read_tokens"),
       render: (call) => renderCacheTokens(call.cache_read_tokens, call),
       title: (call) => cacheTokensTitle(call.cache_read_tokens, call, "read"),
     },
     {
       key: "cache_write",
-      header: "Cache Write",
+      header: averageHeader("Cache Write", "cache_write_tokens"),
       render: (call) => renderCacheTokens(call.cache_write_tokens, call),
       title: (call) => cacheTokensTitle(call.cache_write_tokens, call, "write"),
     },
@@ -267,12 +279,12 @@ export function CallTable({
     { key: "http", header: "HTTP", render: (call) => value(call.http_status) },
     {
       key: "message_count",
-      header: t("消息数"),
+      header: averageHeader(t("消息数"), "message_count"),
       render: (call) => call.message_count,
     },
     {
       key: "tool_count",
-      header: t("工具数"),
+      header: averageHeader(t("工具数"), "tool_count"),
       render: (call) => call.tool_count,
     },
     {
@@ -300,7 +312,7 @@ export function CallTable({
     },
     {
       key: "reasoning_tokens",
-      header: "Reasoning Token",
+      header: averageHeader("Reasoning Token", "reasoning_tokens"),
       render: (call) => tokenCount(call.reasoning_tokens),
       title: (call) => tokenTitle(call.reasoning_tokens),
     },
@@ -336,7 +348,6 @@ export function CallTable({
   return <DataTable
     rows={calls}
     columns={columns}
-    grouping={groupByModel ? { key: callModelId, renderLabel: (modelId) => renderModel(modelId, modelId || t("未知模型")) } : undefined}
     rowKey={(call) => call.call_id}
     rowClassName={() => styles.updateRow}
     rowRef={rowRef}

@@ -749,9 +749,37 @@ function listCalls(params: URLSearchParams): CallListResult {
     .slice()
     .sort((left, right) => right.created_at_ms - left.created_at_ms || right.call_id.localeCompare(left.call_id));
 
+  const average = (read: (call: LlmCall) => number | null) =>
+  {
+    let sum = 0;
+    let count = 0;
+    for (const call of filtered)
+    {
+      const value = read(call);
+      if (value != null)
+      {
+        sum += value;
+        count += 1;
+      }
+    }
+    return count > 0 ? sum / count : null;
+  };
   return {
     items: filtered.slice(offset, offset + limit),
     total: filtered.length,
+    averages: params.get("averages") === "true" && supplierKeys ? {
+      cost_usd: average((call) => call.cost_status === "priced" && call.total_cost != null ? Number(call.total_cost) : null),
+      tokens_per_second: average((call) => call.performance.tokens_per_second ?? call.performance.overall_tokens_per_second),
+      first_output_ms: average((call) => call.performance.first_output_ms),
+      input_tokens: average((call) => call.input_tokens),
+      output_tokens: average((call) => call.output_tokens),
+      total_tokens: average((call) => call.total_tokens),
+      cache_read_tokens: average((call) => call.input_tokens == null ? null : call.cache_read_tokens),
+      cache_write_tokens: average((call) => call.input_tokens == null ? null : call.cache_write_tokens),
+      reasoning_tokens: average((call) => call.reasoning_tokens),
+      message_count: average((call) => call.message_count),
+      tool_count: average((call) => call.tool_count),
+    } : null,
   };
 }
 

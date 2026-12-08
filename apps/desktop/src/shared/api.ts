@@ -782,6 +782,21 @@ export interface Overview {
 export interface CallListResult {
   items: LlmCall[];
   total: number;
+  averages: CallAverages | null;
+}
+
+export interface CallAverages {
+  cost_usd: number | null;
+  tokens_per_second: number | null;
+  first_output_ms: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  total_tokens: number | null;
+  cache_read_tokens: number | null;
+  cache_write_tokens: number | null;
+  reasoning_tokens: number | null;
+  message_count: number | null;
+  tool_count: number | null;
 }
 
 export interface LlmCall {
@@ -998,6 +1013,7 @@ export const api = {
       endMs?: number;
       suppliers?: string[];
       supplierKeys?: string[];
+      averages?: boolean;
       limit?: number;
       offset?: number;
     },
@@ -1010,6 +1026,7 @@ export const api = {
     }
     if (filter?.suppliers?.length) params.set("suppliers", JSON.stringify(filter.suppliers));
     if (filter?.supplierKeys?.length) params.set("supplier_keys", JSON.stringify(filter.supplierKeys));
+    if (filter?.averages) params.set("averages", "true");
     if (filter?.limit != null) params.set("limit", String(filter.limit));
     if (filter?.offset != null) params.set("offset", String(filter.offset));
     const query = params.toString();

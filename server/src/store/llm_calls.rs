@@ -1,7 +1,8 @@
 //! Persists provider call payloads, timing, frozen pricing snapshots, and usage costs.
 use std::{collections::HashMap, str::FromStr};
 
-use sqlx::{Row, SqliteConnection};
+use serde::Serialize;
+use sqlx::{QueryBuilder, Row, Sqlite, SqliteConnection};
 
 use crate::{
     model::{
@@ -39,6 +40,21 @@ impl<'a> LlmCallFilter<'a> {
             ..Default::default()
         }
     }
+}
+
+#[derive(Clone, Debug, Serialize, sqlx::FromRow)]
+pub struct CallAverages {
+    pub cost_usd: Option<f64>,
+    pub tokens_per_second: Option<f64>,
+    pub first_output_ms: Option<f64>,
+    pub input_tokens: Option<f64>,
+    pub output_tokens: Option<f64>,
+    pub total_tokens: Option<f64>,
+    pub cache_read_tokens: Option<f64>,
+    pub cache_write_tokens: Option<f64>,
+    pub reasoning_tokens: Option<f64>,
+    pub message_count: Option<f64>,
+    pub tool_count: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -570,63 +586,112 @@ impl Store {
         }))
     }
 
-    pub async fn count_llm_calls(&self, filter: &LlmCallFilter<'_>) -> Result<i64> {
+    async fn llm_call_query(
+        &self,
+        fields: &str,
+        filter: &LlmCallFilter<'_>,
+    ) -> Result<QueryBuilder<'static, Sqlite>> {
         let supplier_keys_json =
             normalize_string_array_filter(filter.supplier_keys, "supplier_keys")?;
         let suppliers_json = normalize_string_array_filter(filter.suppliers, "suppliers")?;
-        let groups = self.supplier_groups().await?;
-        let supplier_group_expr = groups.expr();
-        let query = format!(
-            "SELECT COUNT(*) FROM llm_calls
-             WHERE (? IS NULL OR created_at_ms >= ?)
-               AND (? IS NULL OR created_at_ms < ?)
-               AND (? IS NULL OR supplier_key IN (SELECT value FROM json_each(?)))
-               AND (? IS NULL OR {supplier_group_expr} IN (SELECT value FROM json_each(?)))"
-        );
-        let total: i64 = sqlx::query_scalar(&query)
-            .bind(filter.start_ms)
-            .bind(filter.start_ms)
-            .bind(filter.end_ms)
-            .bind(filter.end_ms)
-            .bind(&supplier_keys_json)
-            .bind(&supplier_keys_json)
-            .bind(&suppliers_json)
-            .bind(&suppliers_json)
+        let mut query = QueryBuilder::new(format!("SELECT {fields} FROM llm_calls WHERE 1 = 1"));
+        if let Some(start_ms) = filter.start_ms {
+            query.push(" AND created_at_ms >= ").push_bind(start_ms);
+        }
+        if let Some(end_ms) = filter.end_ms {
+            query.push(" AND created_at_ms < ").push_bind(end_ms);
+        }
+        if let Some(keys) = supplier_keys_json {
+            query
+                .push(" AND supplier_key IN (SELECT value FROM json_each(")
+                .push_bind(keys)
+                .push("))");
+        }
+        if let Some(suppliers) = suppliers_json {
+            let groups = self.supplier_groups().await?;
+            query
+                .push(" AND ")
+                .push(groups.expr())
+                .push(" IN (SELECT value FROM json_each(")
+                .push_bind(suppliers)
+                .push("))");
+        }
+        Ok(query)
+    }
+
+    pub async fn count_llm_calls(&self, filter: &LlmCallFilter<'_>) -> Result<i64> {
+        Ok(self
+            .llm_call_query("COUNT(*)", filter)
+            .await?
+            .build_query_scalar()
             .fetch_one(&self.pool)
-            .await?;
-        Ok(total.max(0))
+            .await?)
+    }
+
+    async fn llm_call_rows_query(
+        &self,
+        filter: &LlmCallFilter<'_>,
+    ) -> Result<QueryBuilder<'static, Sqlite>> {
+        let mut query = self.llm_call_query(LLM_CALL_COLUMNS, filter).await?;
+        query
+            .push(" ORDER BY created_at_ms DESC, rowid DESC LIMIT ")
+            .push_bind(filter.limit.clamp(1, 500));
+        query.push(" OFFSET ").push_bind(filter.offset.max(0));
+        Ok(query)
     }
 
     pub async fn llm_calls(&self, filter: &LlmCallFilter<'_>) -> Result<Vec<LlmCallSummary>> {
-        let supplier_keys_json =
-            normalize_string_array_filter(filter.supplier_keys, "supplier_keys")?;
-        let suppliers_json = normalize_string_array_filter(filter.suppliers, "suppliers")?;
-        let groups = self.supplier_groups().await?;
-        let supplier_group_expr = groups.expr();
-        let query = format!(
-            "SELECT {LLM_CALL_COLUMNS}
-             FROM llm_calls
-             WHERE (? IS NULL OR created_at_ms >= ?)
-               AND (? IS NULL OR created_at_ms < ?)
-               AND (? IS NULL OR supplier_key IN (SELECT value FROM json_each(?)))
-               AND (? IS NULL OR {supplier_group_expr} IN (SELECT value FROM json_each(?)))
-             ORDER BY created_at_ms DESC, rowid DESC
-             LIMIT ? OFFSET ?"
-        );
-        let rows = sqlx::query(&query)
-            .bind(filter.start_ms)
-            .bind(filter.start_ms)
-            .bind(filter.end_ms)
-            .bind(filter.end_ms)
-            .bind(&supplier_keys_json)
-            .bind(&supplier_keys_json)
-            .bind(&suppliers_json)
-            .bind(&suppliers_json)
-            .bind(filter.limit.clamp(1, 500))
-            .bind(filter.offset.max(0))
+        let rows = self
+            .llm_call_rows_query(filter)
+            .await?
+            .build()
             .fetch_all(&self.pool)
             .await?;
         rows.into_iter().map(summary_from_row).collect()
+    }
+
+    pub(crate) async fn filtered_llm_calls(
+        &self,
+        filter: &LlmCallFilter<'_>,
+        include_averages: bool,
+    ) -> Result<(Vec<LlmCallSummary>, i64, Option<CallAverages>)> {
+        let mut rows_query = self.llm_call_rows_query(filter).await?;
+        let fields = if include_averages {
+            format!(
+                "COUNT(*) AS total,
+                 AVG(CASE WHEN cost_status = 'priced' THEN total_cost_nano END) / 1000000000.0 AS cost_usd,
+                 AVG(CASE
+                     WHEN ttfo_ms IS NOT NULL AND {eligible} THEN 1000.0 * {effective_output} / generation_ms
+                     WHEN status = 'completed' AND duration_ms > 0 THEN 1000.0 * MAX(0, output_tokens) / duration_ms
+                 END) AS tokens_per_second,
+                 AVG(ttfo_ms) AS first_output_ms,
+                 AVG(input_tokens) AS input_tokens,
+                 AVG(output_tokens) AS output_tokens,
+                 AVG(total_tokens) AS total_tokens,
+                 AVG(CASE WHEN input_tokens IS NOT NULL THEN cache_read_tokens END) AS cache_read_tokens,
+                 AVG(CASE WHEN input_tokens IS NOT NULL THEN cache_write_tokens END) AS cache_write_tokens,
+                 AVG(reasoning_tokens) AS reasoning_tokens,
+                 AVG(message_count) AS message_count,
+                 AVG(tool_count) AS tool_count",
+                eligible = generation_speed_eligible_sql(),
+                effective_output = effective_output_tokens_sql(),
+            )
+        } else {
+            "COUNT(*) AS total".to_owned()
+        };
+        let mut stats_query = self.llm_call_query(&fields, filter).await?;
+        let mut tx = self.pool.begin().await?;
+        let stats = stats_query.build().fetch_one(&mut *tx).await?;
+        let rows = rows_query.build().fetch_all(&mut *tx).await?;
+        tx.commit().await?;
+        let averages = include_averages
+            .then(|| sqlx::FromRow::from_row(&stats))
+            .transpose()?;
+        let items = rows
+            .into_iter()
+            .map(summary_from_row)
+            .collect::<Result<_>>()?;
+        Ok((items, stats.try_get("total")?, averages))
     }
 
     pub async fn llm_calls_by_ids(
@@ -744,6 +809,23 @@ impl Store {
             })
             .collect()
     }
+}
+
+pub(super) fn effective_output_tokens_sql() -> &'static str {
+    "MAX(0, output_tokens - MAX(0, COALESCE(reasoning_tokens, 0)) - 1)"
+}
+
+pub(super) fn generation_speed_eligible_sql() -> String {
+    let effective_output = effective_output_tokens_sql();
+    format!(
+        "status = 'completed' AND COALESCE(streaming, 0) = 1 \
+         AND output_tokens IS NOT NULL \
+         AND COALESCE(generation_output_events, 0) >= 2 \
+         AND (observed_thinking = 0 OR reasoning_tokens IS NOT NULL) \
+         AND COALESCE(generation_ms, 0) >= {min_generation_ms} \
+         AND {effective_output} > 0",
+        min_generation_ms = crate::model::MIN_SPEED_GENERATION_MS,
+    )
 }
 
 fn as_i64(value: Option<u64>) -> Option<i64> {
@@ -937,6 +1019,58 @@ mod tests {
             )
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn filtered_call_averages_cover_all_pages_and_skip_missing_values() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+        for (id, input, cache_read) in [
+            ("first", 100, Some(0)),
+            ("second", 300, None),
+            ("outside-range", 1_000, Some(100)),
+            ("other-model", 1_000, Some(100)),
+        ] {
+            record_evidence_call(&store, id, CallOrigin::Run, input, cache_read, None).await;
+        }
+        sqlx::query(
+            "UPDATE llm_calls SET
+                supplier_key = CASE call_id WHEN 'other-model' THEN 'beta' ELSE 'alpha' END,
+                created_at_ms = CASE call_id WHEN 'first' THEN 20 WHEN 'outside-range' THEN 30 ELSE 10 END,
+                status = 'completed',
+                output_tokens = 101, reasoning_tokens = 0, duration_ms = 2000,
+                ttfo_ms = CASE WHEN call_id = 'first' THEN 250 END,
+                generation_ms = 1000, generation_output_events = 2,
+                cost_status = CASE WHEN call_id = 'first' THEN 'priced' ELSE 'unpriced' END,
+                total_cost_nano = CASE WHEN call_id = 'first' THEN 500000000 END",
+        )
+        .execute(store.pool())
+        .await
+        .unwrap();
+        let filter = LlmCallFilter {
+            supplier_keys: Some(r#"["alpha"]"#),
+            start_ms: Some(10),
+            end_ms: Some(30),
+            limit: 1,
+            offset: 1,
+            ..Default::default()
+        };
+        let (items, total, averages) = store.filtered_llm_calls(&filter, true).await.unwrap();
+        let averages = averages.unwrap();
+        assert_eq!(total, 2);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].call_id, "second");
+        assert_eq!(averages.input_tokens, Some(200.0));
+        assert_eq!(averages.cache_read_tokens, Some(0.0));
+        assert_eq!(averages.cache_write_tokens, None);
+        assert_eq!(averages.first_output_ms, Some(250.0));
+        assert_eq!(averages.tokens_per_second, Some(75.25));
+        assert_eq!(averages.cost_usd, Some(0.5));
     }
 
     #[tokio::test]

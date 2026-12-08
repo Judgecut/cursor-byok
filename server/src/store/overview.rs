@@ -24,6 +24,7 @@ use crate::{
 };
 
 use super::{
+    llm_calls::{effective_output_tokens_sql, generation_speed_eligible_sql},
     supplier_groups::{endpoint_origin, plugin_group_id, SupplierGroups},
     Store,
 };
@@ -1245,24 +1246,13 @@ fn token_usage_buckets(
     )
 }
 
-fn effective_output_tokens_sql() -> &'static str {
-    "MAX(0, output_tokens - MAX(0, COALESCE(reasoning_tokens, 0)) - 1)"
-}
-
 /// A call contributes to the pooled generation rate when it succeeded, belongs
 /// to a business run, streamed its response, generated for at least 200 ms, and
 /// produced positive effective visible output.
 fn speed_eligible_sql() -> String {
-    let effective_output = effective_output_tokens_sql();
     format!(
-        "status = 'completed' AND call_origin = 'run' \
-         AND COALESCE(streaming, 0) = 1 \
-         AND output_tokens IS NOT NULL \
-         AND COALESCE(generation_output_events, 0) >= 2 \
-         AND (observed_thinking = 0 OR reasoning_tokens IS NOT NULL) \
-         AND COALESCE(generation_ms, 0) >= {min_generation_ms} \
-         AND {effective_output} > 0",
-        min_generation_ms = crate::model::MIN_SPEED_GENERATION_MS,
+        "call_origin = 'run' AND {}",
+        generation_speed_eligible_sql()
     )
 }
 

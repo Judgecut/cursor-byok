@@ -89,6 +89,13 @@
   font-family: var(--oa-number-font);
 }
 
+.columnAverage
+{
+  display: block;
+  color: var(--vscode-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
 .costMuted,
 .speedFallback {
   color: var(--vscode-descriptionForeground);

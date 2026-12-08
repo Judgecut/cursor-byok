@@ -616,37 +616,53 @@ test("refreshes call history at the saved interval while the page is active", as
   await expect(interval).toHaveValue("10");
 });
 
-test("groups the current call history page by model and restores chronological order", async ({ page, management }) =>
+test("filters call history by one model and keeps its averages across pages", async ({ page, management }) =>
 {
   const base = management.call.call;
+  management.overview.available_models = ["alpha", "beta"].map((model) => ({
+    supplier_key: model, source_kind: "builtin", endpoint_key: "https://example.com", model_id: `model-${model}`,
+    label: `Model ${model}`, group: "Supplier", provider_type: "openai", plugin_icon: null, active: true,
+  }));
   const calls = [
-    { ...base, call_id: "alpha-newest", model_id: "model-alpha", created_at_ms: base.created_at_ms },
-    { ...base, call_id: "beta-middle", model_id: "model-beta", created_at_ms: base.created_at_ms - 1_000 },
-    { ...base, call_id: "alpha-oldest", model_id: "model-alpha", created_at_ms: base.created_at_ms - 2_000 },
+    { ...base, call_id: "beta-call", model_id: "model-beta", supplier_key: "beta" },
+    ...Array.from({ length: 101 }, (_, index) => ({ ...base, call_id: `alpha-call-${index}`, model_id: "model-alpha", supplier_key: "alpha" })),
   ];
   await page.route("**/__byok-api__/api/llm-calls?*", async (route) =>
   {
-    const url = new URL(route.request().url());
-    if (url.searchParams.get("limit") !== "100") return route.fallback();
-    await route.fulfill({ json: { items: calls, total: calls.length } });
+    const params = new URL(route.request().url()).searchParams;
+    const keys: string[] = JSON.parse(params.get("supplier_keys") ?? "[]");
+    const filtered = keys.length > 0 ? calls.filter((call) => keys.includes(call.supplier_key)) : calls;
+    const offset = Number(params.get("offset"));
+    const limit = Number(params.get("limit"));
+    const averages = params.get("averages") === "true" ? {
+      cost_usd: null, tokens_per_second: 35, first_output_ms: 750, input_tokens: 42,
+      output_tokens: 15, total_tokens: 57, cache_read_tokens: 0, cache_write_tokens: null,
+      reasoning_tokens: null, message_count: 1, tool_count: 0,
+    } : null;
+    await route.fulfill({ json: { items: filtered.slice(offset, offset + limit), total: filtered.length, averages } });
   });
 
   await page.goto("#/calls");
-  const grouping = page.getByRole("button", { name: "Group by model", exact: true });
-  const headers = page.locator('th[scope="rowgroup"]');
-  const callIds = page.locator("tbody td").filter({ hasText: /^(alpha-newest|alpha-oldest|beta-middle)$/ });
-  await expect(callIds).toHaveText(["alpha-newest", "beta-middle", "alpha-oldest"]);
-  await expect(grouping).toHaveAttribute("aria-pressed", "false");
-  await expect(headers).toHaveCount(0);
+  const filter = page.getByRole("button", { name: /^Filter: Model,/ });
+  await expect(page.getByRole("cell", { name: "beta-call", exact: true })).toBeVisible();
+  await filter.click();
+  await page.getByRole("option", { name: "Model alpha", exact: true }).click();
+  await expect(filter).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("cell", { name: "beta-call", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "alpha-call-0", exact: true })).toBeVisible();
+  const input = page.getByRole("columnheader", { name: /Input Token/ });
+  await expect(input).toContainText("Average 42");
+  await expect(page.getByRole("columnheader", { name: /Cache Read/ })).toContainText("Average 0");
+  await expect(page.getByRole("columnheader", { name: /Cache Write/ })).toContainText("Average —");
 
-  await grouping.click();
-  await expect(grouping).toHaveAttribute("aria-pressed", "true");
-  await expect(headers).toHaveText(["model-alpha", "model-beta"]);
-  await expect(callIds).toHaveText(["alpha-newest", "alpha-oldest", "beta-middle"]);
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "alpha-call-100", exact: true })).toBeVisible();
+  await expect(input).toContainText("Average 42");
 
-  await grouping.click();
-  await expect(headers).toHaveCount(0);
-  await expect(callIds).toHaveText(["alpha-newest", "beta-middle", "alpha-oldest"]);
+  await filter.click();
+  await page.getByRole("option", { name: "All models", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "beta-call", exact: true })).toBeVisible();
+  await expect(input).toHaveText("Input Token");
 });
 
 test("pauses call history polling when unfocused or hidden, refreshes once on focus, and resumes interval while focused", async ({ page }) =>

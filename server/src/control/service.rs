@@ -31,11 +31,11 @@ use crate::{
     pricing::{PricingService, PricingSyncState},
     provider::{ModelEvent, Provider},
     store::{
-        normalize_string_array_filter, pricing::PricingSettings, CallFinish, CatalogSearchResult,
-        CommitSettings, DesktopSettings, ExternalApiSettings, InterfaceSettings,
-        InterfaceSettingsPatch, LlmCallFilter, PortSettings, ProxySettings, ProxySettingsInput,
-        SaveSupplierPricingInput, StatisticsStorage, Store, SupplierPricingView, TabSettings,
-        TimelineCallRef, UploadLimits,
+        normalize_string_array_filter, pricing::PricingSettings, CallAverages, CallFinish,
+        CatalogSearchResult, CommitSettings, DesktopSettings, ExternalApiSettings,
+        InterfaceSettings, InterfaceSettingsPatch, LlmCallFilter, PortSettings, ProxySettings,
+        ProxySettingsInput, SaveSupplierPricingInput, StatisticsStorage, Store,
+        SupplierPricingView, TabSettings, TimelineCallRef, UploadLimits,
     },
     Error, Result,
 };
@@ -117,6 +117,7 @@ pub struct CallDetail {
 pub struct CallListResult {
     pub items: Vec<CallSummary>,
     pub total: i64,
+    pub averages: Option<CallAverages>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -682,22 +683,27 @@ impl ControlService {
         })
     }
 
-    pub async fn calls(&self, filter: &LlmCallFilter<'_>) -> Result<CallListResult> {
+    pub async fn calls(
+        &self,
+        filter: &LlmCallFilter<'_>,
+        include_averages: bool,
+    ) -> Result<CallListResult> {
         let supplier_keys_json =
             normalize_string_array_filter(filter.supplier_keys, "supplier_keys")?;
         let suppliers_json = normalize_string_array_filter(filter.suppliers, "suppliers")?;
         let has_supplier_filter = supplier_keys_json.is_some() || suppliers_json.is_some();
 
         if has_supplier_filter {
-            let total = self.store.count_llm_calls(filter).await?;
-            let items = self
+            let (items, total, averages) = self
                 .store
-                .llm_calls(filter)
-                .await?
-                .into_iter()
-                .map(provider_call_summary)
-                .collect();
-            return Ok(CallListResult { items, total });
+                .filtered_llm_calls(filter, include_averages && supplier_keys_json.is_some())
+                .await?;
+            let items = items.into_iter().map(provider_call_summary).collect();
+            return Ok(CallListResult {
+                items,
+                total,
+                averages,
+            });
         }
 
         let llm_total = self.store.count_llm_calls(filter).await?;
@@ -753,7 +759,11 @@ impl ControlService {
                 }
             }
         }
-        Ok(CallListResult { items, total })
+        Ok(CallListResult {
+            items,
+            total,
+            averages: None,
+        })
     }
 
     pub async fn call(&self, call_id: &str) -> Result<CallDetail> {
